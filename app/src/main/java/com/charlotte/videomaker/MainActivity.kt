@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
     private val videos = mutableListOf<Uri>()
     private val audios = mutableListOf<Uri>()
     private val pngs = mutableListOf<Uri>()
-    private var product: Uri? = null
+    private val products = mutableListOf<Uri>()
 
     private lateinit var videoCount: TextView
     private lateinit var audioCount: TextView
@@ -32,256 +32,6 @@ class MainActivity : ComponentActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private val pickVideos =
-        registerForActivityResult(
-            ActivityResultContracts.OpenMultipleDocuments()
-        ) {
-            videos.clear()
-            videos.addAll(it)
-            it.forEach { uri -> grantRead(uri) }
-            updateCounts()
-        }
-
-    private val pickAudios =
-        registerForActivityResult(
-            ActivityResultContracts.OpenMultipleDocuments()
-        ) {
-            audios.clear()
-            audios.addAll(it)
-            it.forEach { uri -> grantRead(uri) }
-            updateCounts()
-        }
-
-    private val pickPngs =
-        registerForActivityResult(
-            ActivityResultContracts.OpenMultipleDocuments()
-        ) {
-            pngs.clear()
-            pngs.addAll(it)
-            it.forEach { uri -> grantRead(uri) }
-            updateCounts()
-        }
-
-    private val pickProduct =
-        registerForActivityResult(
-            ActivityResultContracts.OpenDocument()
-        ) {
-            if (it != null) {
-                product = it
-                grantRead(it)
-                updateCounts()
-            }
-        }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(18))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    Color.rgb(255, 240, 247),
-                    Color.rgb(243, 232, 255),
-                    Color.rgb(255, 247, 251)
-                )
-            )
-        }
-
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        scroll.addView(content)
-        root.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
-        val title = TextView(this).apply {
-            text = "👑 CHARLOTTE\nVIDEO MAKER ✨"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(dark)
-            setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(22), 0, dp(6))
-        }
-        content.addView(title)
-
-        val subtitle = TextView(this).apply {
-            text = "✨ ห้องสร้างคลิปวิเศษของเจ้าหญิง ✨"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(purple)
-            setPadding(0, 0, 0, dp(22))
-        }
-        content.addView(subtitle)
-
-        videoCount = addCard(
-            content,
-            "🎬 วิดีโอต้นฉบับ",
-            "เลือกวิดีโอ 50 คลิป"
-        ) {
-            pickVideos.launch(arrayOf("video/*"))
-        }
-
-        audioCount = addCard(
-            content,
-            "🎵 เสียงพากย์",
-            "เลือกเสียง 50 ไฟล์"
-        ) {
-            pickAudios.launch(arrayOf("audio/*"))
-        }
-
-        pngCount = addCard(
-            content,
-            "🖼️ ข้อความ PNG",
-            "เลือก PNG 50 แบบ"
-        ) {
-            pickPngs.launch(arrayOf("image/png"))
-        }
-
-        productCount = addCard(
-            content,
-            "🎁 รูปสินค้า",
-            "เลือกรูปสินค้าที่ต้องการ"
-        ) {
-            pickProduct.launch(arrayOf("image/*"))
-        }
-
-        val note = TextView(this).apply {
-            text = "💫 เลือกไฟล์ให้ครบก่อนเริ่มสร้างคลิป"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(dark)
-            setPadding(dp(8), dp(18), dp(8), dp(18))
-        }
-        content.addView(note)
-
-        val check = Button(this).apply {
-            text = "✨ ตรวจสอบความพร้อม ✨"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            backgroundTintList = null
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(pink, purple)
-            ).apply {
-                cornerRadius = dp(28).toFloat()
-                setStroke(dp(2), gold)
-            }
-
-            setOnClickListener {
-                val ready =
-                    videos.size == 50 &&
-                    audios.size == 50 &&
-                    pngs.size == 50 &&
-                    product != null
-
-                val message = if (ready) {
-                    "เลือกไฟล์ครบแล้ว พร้อมสำหรับขั้นตอนถัดไป"
-                } else {
-                    "วิดีโอ ${videos.size}/50\n" +
-                    "เสียง ${audios.size}/50\n" +
-                    "PNG ${pngs.size}/50\n" +
-                    "รูปสินค้า: " +
-                    if (product != null) "พร้อม" else "ยังไม่ได้เลือก"
-                }
-
-                Toast.makeText(
-                    this@MainActivity,
-                    message,
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
-        root.addView(
-            check,
-            LinearLayout.LayoutParams(-1, dp(58))
-        )
-
-        setContentView(root)
-        updateCounts()
-    }
-
-    private fun addCard(
-        parent: LinearLayout,
-        heading: String,
-        buttonText: String,
-        action: () -> Unit
-    ): TextView {
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.rgb(233, 213, 255))
-            }
-        }
-
-        val title = TextView(this).apply {
-            text = heading
-            textSize = 17f
-            setTextColor(dark)
-            setTypeface(null, Typeface.BOLD)
-        }
-
-        val status = TextView(this).apply {
-            text = "ยังไม่ได้เลือกไฟล์"
-            textSize = 13f
-            setTextColor(Color.GRAY)
-            setPadding(0, dp(5), 0, dp(8))
-        }
-
-        val button = Button(this).apply {
-            text = buttonText
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            backgroundTintList = null
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(pink, purple)
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), gold)
-            }
-            setOnClickListener { action() }
-        }
-
-        card.addView(title)
-        card.addView(status)
-        card.addView(button)
-
-        parent.addView(
-            card,
-            LinearLayout.LayoutParams(
-                -1,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(12)
-            }
-        )
-
-        return status
-    }
-
-    private fun updateCounts() {
-        videoCount.text = "เลือกแล้ว ${videos.size}/50 ไฟล์"
-        audioCount.text = "เลือกแล้ว ${audios.size}/50 ไฟล์"
-        pngCount.text = "เลือกแล้ว ${pngs.size}/50 ไฟล์"
-        productCount.text =
-            if (product != null) {
-                "เลือกสินค้าแล้ว"
-            } else {
-                "ยังไม่ได้เลือกรูปสินค้า"
-            }
-    }
-
     private fun grantRead(uri: Uri) {
         try {
             contentResolver.takePersistableUriPermission(
@@ -290,5 +40,269 @@ class MainActivity : ComponentActivity() {
             )
         } catch (_: Exception) {
         }
+    }
+
+    private val pickVideos =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) {
+            if (it.size <= 50) {
+                videos.clear()
+                videos.addAll(it)
+                it.forEach { uri -> grantRead(uri) }
+            } else {
+                Toast.makeText(this, "เลือกได้สูงสุด 50 คลิป", Toast.LENGTH_LONG).show()
+            }
+            updateCounts()
+        }
+
+    private val pickAudios =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) {
+            if (it.size <= 50) {
+                audios.clear()
+                audios.addAll(it)
+                it.forEach { uri -> grantRead(uri) }
+            } else {
+                Toast.makeText(this, "เลือกได้สูงสุด 50 ไฟล์", Toast.LENGTH_LONG).show()
+            }
+            updateCounts()
+        }
+
+    private val pickPngs =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) {
+            if (it.size <= 50) {
+                pngs.clear()
+                pngs.addAll(it)
+                it.forEach { uri -> grantRead(uri) }
+            } else {
+                Toast.makeText(this, "เลือกได้สูงสุด 50 ไฟล์", Toast.LENGTH_LONG).show()
+            }
+            updateCounts()
+        }
+
+    private val pickProducts =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) {
+            if (it.size <= 50) {
+                products.clear()
+                products.addAll(it)
+                it.forEach { uri -> grantRead(uri) }
+            } else {
+                Toast.makeText(this, "เลือกได้สูงสุด 50 รูป", Toast.LENGTH_LONG).show()
+            }
+            updateCounts()
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val scroll = ScrollView(this)
+        scroll.setBackgroundColor(Color.rgb(255, 247, 251))
+
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(dp(18), dp(24), dp(18), dp(28))
+
+        val title = TextView(this)
+        title.text = "Charlotte Video Maker"
+        title.textSize = 25f
+        title.setTextColor(dark)
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.gravity = Gravity.CENTER
+        content.addView(title)
+
+        val subtitle = TextView(this)
+        subtitle.text = "✦ Princess Fantasy Studio ✦\nสร้างคลิปสินค้าแบบ Batch"
+        subtitle.textSize = 15f
+        subtitle.setTextColor(purple)
+        subtitle.gravity = Gravity.CENTER
+        subtitle.setPadding(0, dp(8), 0, dp(20))
+        content.addView(subtitle)
+
+        videoCount = TextView(this)
+        audioCount = TextView(this)
+        pngCount = TextView(this)
+        productCount = TextView(this)
+
+        addCard(
+            content,
+            "🎬 วิดีโอต้นฉบับ",
+            "เลือกวิดีโอได้ 1–50 คลิป",
+            videoCount,
+            "เลือกวิดีโอ"
+        ) {
+            pickVideos.launch(arrayOf("video/*"))
+        }
+
+        addCard(
+            content,
+            "🎤 เสียงพากย์",
+            "เลือกไฟล์เสียงได้สูงสุด 50 ไฟล์",
+            audioCount,
+            "เลือกเสียง"
+        ) {
+            pickAudios.launch(arrayOf("audio/*"))
+        }
+
+        addCard(
+            content,
+            "✨ ข้อความ PNG",
+            "เลือกภาพข้อความพื้นหลังโปร่งใส",
+            pngCount,
+            "เลือก PNG"
+        ) {
+            pickPngs.launch(arrayOf("image/png"))
+        }
+
+        addCard(
+            content,
+            "🛍️ รูปสินค้า",
+            "เลือกภาพสินค้าได้สูงสุด 50 รูป",
+            productCount,
+            "เลือกรูปสินค้า"
+        ) {
+            pickProducts.launch(arrayOf("image/*"))
+        }
+
+        val note = TextView(this)
+        note.text = "หมายเหตุ: จำนวนเสียง PNG และรูปสินค้าต้องเท่ากับจำนวนวิดีโอ"
+        note.textSize = 13f
+        note.setTextColor(dark)
+        note.setPadding(dp(8), dp(12), dp(8), dp(12))
+        content.addView(note)
+
+        val checkButton = makeButton("ตรวจสอบความพร้อม")
+        checkButton.setOnClickListener {
+            checkReady()
+        }
+
+        content.addView(
+            checkButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(54)
+            )
+        )
+
+        scroll.addView(content)
+        setContentView(scroll)
+        updateCounts()
+    }
+
+    private fun addCard(
+        parent: LinearLayout,
+        heading: String,
+        description: String,
+        countView: TextView,
+        buttonText: String,
+        action: () -> Unit
+    ) {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+
+        val background = GradientDrawable()
+        background.setColor(Color.WHITE)
+        background.cornerRadius = dp(18).toFloat()
+        background.setStroke(dp(1), Color.rgb(218, 197, 245))
+        card.background = background
+
+        val title = TextView(this)
+        title.text = heading
+        title.textSize = 18f
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.setTextColor(dark)
+        card.addView(title)
+
+        val desc = TextView(this)
+        desc.text = description
+        desc.textSize = 13f
+        desc.setTextColor(Color.DKGRAY)
+        desc.setPadding(0, dp(5), 0, dp(8))
+        card.addView(desc)
+
+        countView.textSize = 14f
+        countView.setTextColor(purple)
+        card.addView(countView)
+
+        val button = makeButton(buttonText)
+        button.setOnClickListener { action() }
+
+        card.addView(
+            button,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(46)
+            )
+        )
+
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        params.bottomMargin = dp(14)
+        parent.addView(card, params)
+    }
+
+    private fun makeButton(text: String): Button {
+        val button = Button(this)
+        button.text = text
+        button.textSize = 15f
+        button.setTextColor(Color.WHITE)
+        button.isAllCaps = false
+
+        val background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(pink, purple)
+        )
+        background.cornerRadius = dp(14).toFloat()
+        background.setStroke(dp(1), gold)
+        button.background = background
+
+        return button
+    }
+
+    private fun updateCounts() {
+        if (!::videoCount.isInitialized) return
+
+        videoCount.text = "เลือกแล้ว ${videos.size}/50 คลิป"
+        audioCount.text = "เลือกแล้ว ${audios.size}/50 ไฟล์"
+        pngCount.text = "เลือกแล้ว ${pngs.size}/50 ไฟล์"
+        productCount.text = "เลือกแล้ว ${products.size}/50 รูป"
+    }
+
+    private fun checkReady() {
+        val count = videos.size
+
+        if (count !in 1..50) {
+            showMessage("กรุณาเลือกวิดีโอ 1–50 คลิป")
+            return
+        }
+
+        if (audios.size != count) {
+            showMessage("จำนวนเสียงต้องเท่ากับวิดีโอ")
+            return
+        }
+
+        if (pngs.size != count) {
+            showMessage("จำนวน PNG ต้องเท่ากับวิดีโอ")
+            return
+        }
+
+        if (products.size != count) {
+            showMessage("จำนวนรูปสินค้าต้องเท่ากับวิดีโอ")
+            return
+        }
+
+        showMessage("ข้อมูลครบ $count คลิป พร้อมสำหรับขั้นตอนถัดไป")
+    }
+
+    private fun showMessage(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 }

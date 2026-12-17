@@ -7,23 +7,33 @@ object VideoBatchProcessor {
     data class ClipAssignment(
         val video: Uri,
         val voice: Uri,
-        val png: Uri
+        val png: Uri,
+        val product: Uri
     )
 
     fun createAssignments(
         videos: List<Uri>,
         voices: List<Uri>,
-        pngs: List<Uri>
+        pngs: List<Uri>,
+        products: List<Uri>
     ): List<ClipAssignment> {
 
-        require(videos.size == 50) {
-            "ต้องเลือกวิดีโอ 50 ไฟล์"
+        val count = videos.size
+
+        require(count in 1..50) {
+            "เลือกวิดีโอได้ 1-50 คลิป"
         }
-        require(voices.size == 50) {
-            "ต้องเลือกเสียงพากย์ 50 ไฟล์"
+
+        require(voices.size == count) {
+            "จำนวนเสียงไม่ตรงกับวิดีโอ"
         }
-        require(pngs.size == 50) {
-            "ต้องเลือก PNG 50 ไฟล์"
+
+        require(pngs.size == count) {
+            "จำนวน PNG ไม่ตรงกับวิดีโอ"
+        }
+
+        require(products.size == count) {
+            "จำนวนสินค้าไม่ตรงกับวิดีโอ"
         }
 
         val shuffledVoices = voices.shuffled()
@@ -33,7 +43,8 @@ object VideoBatchProcessor {
             ClipAssignment(
                 video = video,
                 voice = shuffledVoices[index],
-                png = shuffledPngs[index]
+                png = shuffledPngs[index],
+                product = products[index]
             )
         }
     }
