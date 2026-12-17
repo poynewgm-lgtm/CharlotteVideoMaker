@@ -1,0 +1,9 @@
+<resources>
+    <color name="princess_pink">#FCE7F3</color>
+    <color name="princess_pink_deep">#EC4899</color>
+    <color name="princess_purple">#8B5CF6</color>
+    <color name="princess_purple_dark">#49324F</color>
+    <color name="princess_gold">#D4AF37</color>
+    <color name="princess_background">#FFF7FB</color>
+    <color name="princess_white">#FFFFFF</color>
+</resources>
