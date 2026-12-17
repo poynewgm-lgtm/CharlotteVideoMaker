@@ -27,5 +27,5 @@ android {
 
 dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
-    implementation("androidx.media3:media3-transformer:1.10.1")
+    implementation("androidx.media3:media3-transformer:1.9.4")
 }
