@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
         val title = TextView(this)
         title.text = "Charlotte Video Maker"
         title.textSize = 25f
-        title.setTextColor(dark)
+        title.setTextColor(Color.WHITE)
         title.typeface = Typeface.DEFAULT_BOLD
         title.gravity = Gravity.CENTER
         content.addView(title)
@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
         val subtitle = TextView(this)
         subtitle.text = "✦ Magic Rainbow Nebula ✦\nสร้างคลิปสินค้าแบบ Batch"
         subtitle.textSize = 15f
-        subtitle.setTextColor(purple)
+        subtitle.setTextColor(Color.rgb(255, 225, 250))
         subtitle.gravity = Gravity.CENTER
         subtitle.setPadding(0, dp(8), 0, dp(20))
         content.addView(subtitle)
