@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(Color.rgb(255, 247, 251))
+        scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(35, 15, 75), Color.rgb(130, 45, 145), Color.rgb(20, 80, 125), Color.rgb(85, 35, 115)))
 
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
         content.addView(title)
 
         val subtitle = TextView(this)
-        subtitle.text = "✦ Princess Fantasy Studio ✦\nสร้างคลิปสินค้าแบบ Batch"
+        subtitle.text = "✦ Magic Rainbow Nebula ✦\nสร้างคลิปสินค้าแบบ Batch"
         subtitle.textSize = 15f
         subtitle.setTextColor(purple)
         subtitle.gravity = Gravity.CENTER
@@ -258,7 +258,13 @@ class MainActivity : ComponentActivity() {
 
         val background = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(pink, purple)
+            when {
+            text.contains("วิดีโอ") -> intArrayOf(Color.rgb(166, 105, 0), Color.rgb(225, 155, 25))
+            text.contains("เสียง") -> intArrayOf(Color.rgb(220, 35, 125), Color.rgb(245, 105, 175))
+            text.contains("PNG") -> intArrayOf(Color.rgb(20, 105, 185), Color.rgb(65, 185, 240))
+            text.contains("สินค้า") -> intArrayOf(Color.rgb(20, 125, 75), Color.rgb(65, 190, 115))
+            else -> intArrayOf(pink, purple)
+        }
         )
         background.cornerRadius = dp(14).toFloat()
         background.setStroke(dp(1), gold)
