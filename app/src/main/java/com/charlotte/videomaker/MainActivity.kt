@@ -18,6 +18,10 @@ class MainActivity : ComponentActivity() {
     private val audios = mutableListOf<Uri>()
     private val pngs = mutableListOf<Uri>()
     private val products = mutableListOf<Uri>()
+    private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
+    private var editingIndex = -1
+    private lateinit var homeView: ScrollView
+    private var exportEngine: VideoExportEngine? = null
 
     private lateinit var videoCount: TextView
     private lateinit var audioCount: TextView
@@ -98,6 +102,45 @@ class MainActivity : ComponentActivity() {
             updateCounts()
         }
 
+    private val replaceVoicePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && editingIndex in assignments.indices) {
+                try {
+                    grantRead(uri)
+                    assignments = VideoBatchProcessor.replaceVoice(assignments, editingIndex, uri)
+                    refreshReviewScreen()
+                } catch (e: Exception) {
+                    showMessage(e.message ?: "เปลี่ยนเสียงไม่สำเร็จ")
+                }
+            }
+        }
+
+    private val replacePngPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && editingIndex in assignments.indices) {
+                try {
+                    grantRead(uri)
+                    assignments = VideoBatchProcessor.replacePng(assignments, editingIndex, uri)
+                    refreshReviewScreen()
+                } catch (e: Exception) {
+                    showMessage(e.message ?: "เปลี่ยน PNG ไม่สำเร็จ")
+                }
+            }
+        }
+
+    private val replaceProductPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && editingIndex in assignments.indices) {
+                try {
+                    grantRead(uri)
+                    assignments = VideoBatchProcessor.replaceProduct(assignments, editingIndex, uri)
+                    refreshReviewScreen()
+                } catch (e: Exception) {
+                    showMessage(e.message ?: "เปลี่ยนรูปสินค้าไม่สำเร็จ")
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -172,7 +215,7 @@ class MainActivity : ComponentActivity() {
         val note = TextView(this)
         note.text = "หมายเหตุ: จำนวนเสียง PNG และรูปสินค้าต้องเท่ากับจำนวนวิดีโอ"
         note.textSize = 13f
-        note.setTextColor(dark)
+        note.setTextColor(Color.rgb(255, 225, 250))
         note.setPadding(dp(8), dp(12), dp(8), dp(12))
         content.addView(note)
 
@@ -190,6 +233,7 @@ class MainActivity : ComponentActivity() {
         )
 
         scroll.addView(content)
+        homeView = scroll
         setContentView(scroll)
         updateCounts()
     }
@@ -305,7 +349,162 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        showMessage("ข้อมูลครบ $count คลิป พร้อมสำหรับขั้นตอนถัดไป")
+        try {
+            assignments = VideoBatchProcessor.createAssignments(videos, audios, pngs, products)
+            refreshReviewScreen()
+        } catch (e: Exception) {
+            showMessage(e.message ?: "จับคู่ไฟล์ไม่สำเร็จ")
+        }
+    }
+
+    private fun refreshReviewScreen() {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(dp(16), dp(20), dp(16), dp(24))
+        scroll.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(35, 15, 75), Color.rgb(130, 45, 145),
+                Color.rgb(20, 80, 125), Color.rgb(85, 35, 115))
+        )
+
+        val heading = TextView(this)
+        heading.text = "✦ ตรวจสอบรายการคลิป ✦"
+        heading.textSize = 23f
+        heading.typeface = Typeface.DEFAULT_BOLD
+        heading.setTextColor(Color.WHITE)
+        heading.gravity = Gravity.CENTER
+        content.addView(heading)
+
+        val info = TextView(this)
+        info.text = "ทั้งหมด ${assignments.size} คลิป | เสียงและ PNG สุ่มจับคู่"
+        info.textSize = 14f
+        info.setTextColor(Color.WHITE)
+        info.gravity = Gravity.CENTER
+        info.setPadding(0, dp(8), 0, dp(16))
+        content.addView(info)
+
+        assignments.forEachIndexed { index, item ->
+            val card = LinearLayout(this)
+            card.orientation = LinearLayout.VERTICAL
+            card.setPadding(dp(14), dp(12), dp(14), dp(12))
+            val bg = GradientDrawable()
+            bg.setColor(Color.WHITE)
+            bg.cornerRadius = dp(16).toFloat()
+            bg.setStroke(dp(1), gold)
+            card.background = bg
+
+            val title = TextView(this)
+            title.text = "คลิปที่ ${index + 1}"
+            title.textSize = 18f
+            title.typeface = Typeface.DEFAULT_BOLD
+            title.setTextColor(dark)
+            card.addView(title)
+
+            fun addFileLine(label: String, uri: Uri) {
+                val line = TextView(this)
+                line.text = "$label: ${uri.lastPathSegment ?: "ไฟล์ที่เลือก"}"
+                line.textSize = 12f
+                line.setTextColor(Color.DKGRAY)
+                line.setPadding(0, dp(5), 0, dp(5))
+                card.addView(line)
+            }
+
+            addFileLine("วิดีโอ", item.video)
+            addFileLine("เสียงพากย์", item.voice)
+            addFileLine("PNG", item.png)
+            addFileLine("รูปสินค้า", item.product)
+
+            val voiceButton = makeButton("เปลี่ยนเสียงคลิปนี้")
+            voiceButton.setOnClickListener {
+                editingIndex = index
+                replaceVoicePicker.launch(arrayOf("audio/*"))
+            }
+            card.addView(voiceButton)
+
+            val pngButton = makeButton("เปลี่ยน PNG คลิปนี้")
+            pngButton.setOnClickListener {
+                editingIndex = index
+                replacePngPicker.launch(arrayOf("image/png"))
+            }
+            card.addView(pngButton)
+
+            val productButton = makeButton("เปลี่ยนรูปสินค้าคลิปนี้")
+            productButton.setOnClickListener {
+                editingIndex = index
+                replaceProductPicker.launch(arrayOf("image/*"))
+            }
+            card.addView(productButton)
+
+            val params = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            params.bottomMargin = dp(12)
+            content.addView(card, params)
+        }
+
+        val progressText = TextView(this)
+        progressText.text = "พร้อมสร้าง ${assignments.size} คลิป"
+        progressText.textSize = 15f
+        progressText.setTextColor(Color.WHITE)
+        progressText.gravity = Gravity.CENTER
+        progressText.setPadding(0, dp(18), 0, dp(8))
+        content.addView(progressText)
+
+        val progressBar = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        )
+        progressBar.max = assignments.size
+        progressBar.progress = 0
+        content.addView(
+            progressBar,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(14)
+            )
+        )
+
+        val exportButton = makeButton("เริ่มสร้างคลิป ${assignments.size} คลิป")
+        exportButton.setOnClickListener {
+            exportButton.isEnabled = false
+            exportButton.text = "กำลังเริ่ม Export..."
+            progressText.text = "กำลังเตรียมไฟล์..."
+            progressBar.progress = 0
+
+            val engine = VideoExportEngine(this)
+            exportEngine = engine
+            engine.export(assignments, object : VideoExportEngine.Listener {
+                override fun onProgress(completed: Int, total: Int) {
+                    progressBar.max = total
+                    progressBar.progress = completed
+                    progressText.text = "กำลังประมวลผล $completed/$total คลิป"
+                    exportButton.text = "กำลังสร้าง $completed/$total"
+                }
+
+                override fun onComplete() {
+                    progressText.text = "สร้างคลิปครบ ${assignments.size} คลิปแล้ว"
+                    exportButton.text = "สร้างเสร็จแล้ว"
+                    showMessage("Export เสร็จแล้ว ตรวจสอบใน Movies/CharlotteVideoMaker")
+                    exportEngine = null
+                }
+
+                override fun onError(message: String) {
+                    progressText.text = "Export หยุดทำงาน: $message"
+                    exportButton.text = "ลองเริ่มสร้างใหม่"
+                    exportButton.isEnabled = true
+                    exportEngine = null
+                    showMessage(message)
+                }
+            })
+        }
+        content.addView(exportButton)
+
+        val backButton = makeButton("กลับไปหน้าเลือกไฟล์")
+        backButton.setOnClickListener { setContentView(homeView) }
+        content.addView(backButton)
+
+        scroll.addView(content)
+        setContentView(scroll)
     }
 
     private fun showMessage(message: String) {
