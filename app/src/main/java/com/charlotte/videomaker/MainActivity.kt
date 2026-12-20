@@ -473,6 +473,7 @@ class MainActivity : ComponentActivity() {
         }
 
         var selectedBrightness = 0f
+        var selectedSharpness = 0f
 
         val brightnessLabel = TextView(this)
         brightnessLabel.text = "ความสว่าง: 0"
@@ -499,6 +500,32 @@ class MainActivity : ComponentActivity() {
             }
         )
         content.addView(brightnessSlider)
+
+        val sharpnessLabel = TextView(this)
+        sharpnessLabel.text = "ความคมชัด: 0"
+        sharpnessLabel.textSize = 15f
+        sharpnessLabel.setTextColor(Color.WHITE)
+        content.addView(sharpnessLabel)
+
+        val sharpnessSlider = SeekBar(this)
+        sharpnessSlider.max = 100
+        sharpnessSlider.progress = 0
+        sharpnessSlider.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    selectedSharpness = progress / 100f
+                    sharpnessLabel.text = "ความคมชัด: $progress"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            }
+        )
+        content.addView(sharpnessSlider)
+
 
         val progressText = TextView(this)
         progressText.text = "พร้อมสร้าง ${assignments.size} คลิป"
@@ -600,7 +627,8 @@ class MainActivity : ComponentActivity() {
                         showMessage(message)
                     }
                 },
-                selectedBrightness
+                selectedBrightness,
+                selectedSharpness
             )
         }
         content.addView(exportButton)

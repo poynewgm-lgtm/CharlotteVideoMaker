@@ -17,6 +17,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.Brightness
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.VideoEncoderSettings
+
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -67,12 +70,14 @@ class VideoExportEngine(private val context: Context) {
     private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
     private var callback: Listener? = null
     private var brightnessValue = 0f
+    private var sharpnessValue = 0f
     private var batchStartTime = 0L
 
     fun export(
         clips: List<VideoBatchProcessor.ClipAssignment>,
         listener: Listener,
-        brightness: Float = 0f
+        brightness: Float = 0f,
+        sharpness: Float = 0f
     ) {
         if (clips.isEmpty() || clips.size > 50) {
             listener.onError("เลือกคลิป 1–50 คลิป")
@@ -83,10 +88,15 @@ class VideoExportEngine(private val context: Context) {
             listener.onError("ค่าความสว่างไม่ถูกต้อง")
             return
         }
+        if (sharpness !in 0f..1f) {
+            listener.onError("ค่าความคมชัดไม่ถูกต้อง")
+            return
+        }
 
         assignments = clips
         callback = listener
         brightnessValue = brightness
+        sharpnessValue = sharpness
         completed = 0
         total = clips.size
         batchStartTime = SystemClock.elapsedRealtime()
@@ -254,18 +264,36 @@ class VideoExportEngine(private val context: Context) {
             if (brightnessValue != 0f) {
                 videoEffects.add(Brightness(brightnessValue))
             }
+            if (sharpnessValue > 0f) {
+                videoEffects.add(SharpnessEffect(sharpnessValue))
+            }
 
             videoEffects.add(overlayEffect)
 
+            val clip15Seconds = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(0)
+                .setEndPositionMs(15_000)
+                .build()
+
+            val videoMediaItem = MediaItem.Builder()
+                .setUri(clip.video)
+                .setClippingConfiguration(clip15Seconds)
+                .build()
+
             val videoItem = EditedMediaItem.Builder(
-                MediaItem.fromUri(clip.video)
+                videoMediaItem
             )
                 .setRemoveAudio(true)
                 .setEffects(Effects(emptyList(), videoEffects))
                 .build()
 
+            val voiceMediaItem = MediaItem.Builder()
+                .setUri(clip.voice)
+                .setClippingConfiguration(clip15Seconds)
+                .build()
+
             val voiceItem = EditedMediaItem.Builder(
-                MediaItem.fromUri(clip.voice)
+                voiceMediaItem
             ).build()
 
             val videoSequence =
@@ -279,7 +307,16 @@ class VideoExportEngine(private val context: Context) {
                 voiceSequence
             ).build()
 
+            val encoderFactory = DefaultEncoderFactory.Builder(context)
+                .setRequestedVideoEncoderSettings(
+                    VideoEncoderSettings.Builder()
+                        .setBitrate(14_000_000)
+                        .build()
+                )
+                .build()
+
             transformer = Transformer.Builder(context)
+                .setEncoderFactory(encoderFactory)
                 .addListener(object : Transformer.Listener {
 
                     override fun onCompleted(
