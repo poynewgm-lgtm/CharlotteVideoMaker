@@ -444,6 +444,35 @@ class MainActivity : ComponentActivity() {
             content.addView(card, params)
         }
 
+        var selectedBrightness = 0f
+
+        val brightnessLabel = TextView(this)
+        brightnessLabel.text = "ความสว่าง: 0"
+        brightnessLabel.textSize = 15f
+        brightnessLabel.setTextColor(Color.WHITE)
+        content.addView(brightnessLabel)
+
+        val brightnessSlider = SeekBar(this)
+        brightnessSlider.max = 200
+        brightnessSlider.progress = 100
+        brightnessSlider.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(
+                    seekBar: SeekBar?,
+                    progress: Int,
+                    fromUser: Boolean
+                ) {
+                    selectedBrightness = (progress - 100) / 100f
+                    brightnessLabel.text =
+                        "ความสว่าง: ${progress - 100}"
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            }
+        )
+        content.addView(brightnessSlider)
+
         val progressText = TextView(this)
         progressText.text = "พร้อมสร้าง ${assignments.size} คลิป"
         progressText.textSize = 15f
@@ -495,7 +524,7 @@ class MainActivity : ComponentActivity() {
                     exportEngine = null
                     showMessage(message)
                 }
-            })
+            }, selectedBrightness)
         }
         content.addView(exportButton)
 

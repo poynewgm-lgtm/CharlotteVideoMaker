@@ -2,14 +2,25 @@ package com.charlotte.videomaker
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -24,30 +35,130 @@ class VideoExportEngine(private val context: Context) {
         fun onError(message: String)
     }
 
+    companion object {
+        private const val FRAME_WIDTH = 1080
+        private const val FRAME_HEIGHT = 1920
+        private const val PRODUCT_SIZE = 400
+        private const val TOP_MARGIN = 40
+        private const val GOLD = 0xFFD4AF37.toInt()
+    }
+
     private var transformer: Transformer? = null
     private var completed = 0
     private var total = 0
     private var cancelled = false
     private var currentOutputUri: Uri? = null
     private var currentOutputFile: File? = null
+    private var currentOverlayBitmap: Bitmap? = null
     private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
     private var callback: Listener? = null
+    private var brightnessValue = 0f
 
     fun export(
         clips: List<VideoBatchProcessor.ClipAssignment>,
-        listener: Listener
+        listener: Listener,
+        brightness: Float = 0f
     ) {
         if (clips.isEmpty() || clips.size > 50) {
             listener.onError("เลือกคลิป 1–50 คลิป")
             return
         }
 
+        if (brightness !in -1f..1f) {
+            listener.onError("ค่าความสว่างไม่ถูกต้อง")
+            return
+        }
+
         assignments = clips
         callback = listener
+        brightnessValue = brightness
         completed = 0
         total = clips.size
         cancelled = false
         exportNext()
+    }
+
+    private fun createOverlay(clip: VideoBatchProcessor.ClipAssignment): Bitmap {
+        val png = context.contentResolver.openInputStream(clip.png)?.use {
+            BitmapFactory.decodeStream(it)
+        } ?: throw Exception("อ่านไฟล์ PNG ไม่สำเร็จ")
+
+        if (png.width != FRAME_WIDTH || png.height != FRAME_HEIGHT) {
+            png.recycle()
+            throw Exception("PNG ต้องมีขนาด 1080×1920 พิกเซล")
+        }
+
+        val product = try {
+            context.contentResolver.openInputStream(clip.product)?.use {
+                BitmapFactory.decodeStream(it)
+            } ?: throw Exception("อ่านรูปสินค้าไม่สำเร็จ")
+        } catch (e: Exception) {
+            png.recycle()
+            throw e
+        }
+
+        val result = Bitmap.createBitmap(
+            FRAME_WIDTH,
+            FRAME_HEIGHT,
+            Bitmap.Config.ARGB_8888
+        )
+
+        try {
+            val canvas = Canvas(result)
+            canvas.drawBitmap(png, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+
+            val left = (FRAME_WIDTH - PRODUCT_SIZE) / 2f
+            val top = TOP_MARGIN.toFloat()
+            val right = left + PRODUCT_SIZE
+            val bottom = top + PRODUCT_SIZE
+
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = GOLD
+                style = Paint.Style.FILL
+            }
+
+            canvas.drawRect(left, top, right, bottom, borderPaint)
+
+            val inset = 8f
+            val available = RectF(
+                left + inset,
+                top + inset,
+                right - inset,
+                bottom - inset
+            )
+
+            val scale = minOf(
+                available.width() / product.width,
+                available.height() / product.height
+            )
+
+            val drawWidth = product.width * scale
+            val drawHeight = product.height * scale
+            val drawLeft = available.centerX() - drawWidth / 2f
+            val drawTop = available.centerY() - drawHeight / 2f
+
+            val destination = RectF(
+                drawLeft,
+                drawTop,
+                drawLeft + drawWidth,
+                drawTop + drawHeight
+            )
+
+            canvas.drawBitmap(
+                product,
+                null,
+                destination,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+
+            return result
+        } catch (e: Exception) {
+            result.recycle()
+            throw e
+        } finally {
+            png.recycle()
+            product.recycle()
+        }
     }
 
     private fun exportNext() {
@@ -62,12 +173,16 @@ class VideoExportEngine(private val context: Context) {
         val index = completed
 
         try {
+            val overlay = createOverlay(clip)
+            currentOverlayBitmap = overlay
+
             val values = ContentValues().apply {
                 put(
                     MediaStore.Video.Media.DISPLAY_NAME,
                     "Charlotte_${(index + 1).toString().padStart(3, '0')}.mp4"
                 )
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(
                         MediaStore.Video.Media.RELATIVE_PATH,
@@ -83,13 +198,38 @@ class VideoExportEngine(private val context: Context) {
             ) ?: throw Exception("สร้างไฟล์ปลายทางไม่สำเร็จ")
 
             currentOutputUri = outputUri
-            val outputFile = File(context.cacheDir, "charlotte_export_$index.mp4")
+
+            val outputFile = File(
+                context.cacheDir,
+                "charlotte_export_$index.mp4"
+            )
             currentOutputFile = outputFile
+
+            val overlayEffect = OverlayEffect(
+                listOf(BitmapOverlay.createStaticBitmapOverlay(overlay))
+            )
+
+            val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+
+            videoEffects.add(
+                Presentation.createForWidthAndHeight(
+                    FRAME_WIDTH,
+                    FRAME_HEIGHT,
+                    Presentation.LAYOUT_SCALE_TO_FIT
+                )
+            )
+
+            if (brightnessValue != 0f) {
+                videoEffects.add(Brightness(brightnessValue))
+            }
+
+            videoEffects.add(overlayEffect)
 
             val videoItem = EditedMediaItem.Builder(
                 MediaItem.fromUri(clip.video)
             )
                 .setRemoveAudio(true)
+                .setEffects(Effects(emptyList(), videoEffects))
                 .build()
 
             val voiceItem = EditedMediaItem.Builder(
@@ -138,6 +278,8 @@ class VideoExportEngine(private val context: Context) {
                             outputFile.delete()
                             currentOutputFile = null
                             currentOutputUri = null
+                            currentOverlayBitmap?.recycle()
+                            currentOverlayBitmap = null
                             transformer = null
 
                             completed++
@@ -170,6 +312,9 @@ class VideoExportEngine(private val context: Context) {
         currentOutputFile?.delete()
         currentOutputFile = null
 
+        currentOverlayBitmap?.recycle()
+        currentOverlayBitmap = null
+
         currentOutputUri?.let {
             try {
                 context.contentResolver.delete(it, null, null)
@@ -188,8 +333,12 @@ class VideoExportEngine(private val context: Context) {
         cancelled = true
         transformer?.cancel()
         transformer = null
+
         currentOutputFile?.delete()
         currentOutputFile = null
+
+        currentOverlayBitmap?.recycle()
+        currentOverlayBitmap = null
 
         currentOutputUri?.let {
             try {
