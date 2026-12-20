@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import android.graphics.Color
@@ -359,13 +360,19 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshReviewScreen() {
         val scroll = ScrollView(this)
+        val root = FrameLayout(this)
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(16), dp(20), dp(16), dp(24))
+        content.setPadding(dp(12), dp(20), dp(12), dp(80))
+
         scroll.background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(35, 15, 75), Color.rgb(130, 45, 145),
-                Color.rgb(20, 80, 125), Color.rgb(85, 35, 115))
+            intArrayOf(
+                Color.rgb(35, 15, 75),
+                Color.rgb(130, 45, 145),
+                Color.rgb(20, 80, 125),
+                Color.rgb(85, 35, 115)
+            )
         )
 
         val heading = TextView(this)
@@ -378,70 +385,91 @@ class MainActivity : ComponentActivity() {
 
         val info = TextView(this)
         info.text = "ทั้งหมด ${assignments.size} คลิป | เสียงและ PNG สุ่มจับคู่"
-        info.textSize = 14f
+        info.textSize = 13f
         info.setTextColor(Color.WHITE)
         info.gravity = Gravity.CENTER
         info.setPadding(0, dp(8), 0, dp(16))
         content.addView(info)
 
-        assignments.forEachIndexed { index, item ->
-            val card = LinearLayout(this)
-            card.orientation = LinearLayout.VERTICAL
-            card.setPadding(dp(14), dp(12), dp(14), dp(12))
-            val bg = GradientDrawable()
-            bg.setColor(Color.WHITE)
-            bg.cornerRadius = dp(16).toFloat()
-            bg.setStroke(dp(1), gold)
-            card.background = bg
+        for (rowStart in assignments.indices step 2) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.TOP
 
-            val title = TextView(this)
-            title.text = "คลิปที่ ${index + 1}"
-            title.textSize = 18f
-            title.typeface = Typeface.DEFAULT_BOLD
-            title.setTextColor(dark)
-            card.addView(title)
+            for (index in rowStart until minOf(rowStart + 2, assignments.size)) {
+                val item = assignments[index]
+                val card = LinearLayout(this)
+                card.orientation = LinearLayout.VERTICAL
+                card.setPadding(dp(9), dp(10), dp(9), dp(10))
 
-            fun addFileLine(label: String, uri: Uri) {
-                val line = TextView(this)
-                line.text = "$label: ${uri.lastPathSegment ?: "ไฟล์ที่เลือก"}"
-                line.textSize = 12f
-                line.setTextColor(Color.DKGRAY)
-                line.setPadding(0, dp(5), 0, dp(5))
-                card.addView(line)
+                val bg = GradientDrawable()
+                bg.setColor(Color.WHITE)
+                bg.cornerRadius = dp(14).toFloat()
+                bg.setStroke(dp(1), gold)
+                card.background = bg
+
+                val title = TextView(this)
+                title.text = "คลิปที่ ${index + 1}"
+                title.textSize = 16f
+                title.typeface = Typeface.DEFAULT_BOLD
+                title.setTextColor(dark)
+                card.addView(title)
+
+                fun addFileLine(label: String, uri: Uri) {
+                    val line = TextView(this)
+                    line.text = "$label: ${uri.lastPathSegment ?: "ไฟล์ที่เลือก"}"
+                    line.textSize = 10f
+                    line.setTextColor(Color.DKGRAY)
+                    line.setPadding(0, dp(4), 0, dp(4))
+                    card.addView(line)
+                }
+
+                addFileLine("วิดีโอ", item.video)
+                addFileLine("เสียง", item.voice)
+                addFileLine("PNG", item.png)
+                addFileLine("สินค้า", item.product)
+
+                fun addEditButton(label: String, action: () -> Unit) {
+                    val button = makeButton(label)
+                    button.textSize = 10f
+                    button.setPadding(dp(3), dp(5), dp(3), dp(5))
+                    button.minHeight = dp(36)
+                    button.setOnClickListener { action() }
+                    card.addView(button)
+                }
+
+                addEditButton("เปลี่ยนเสียง") {
+                    editingIndex = index
+                    replaceVoicePicker.launch(arrayOf("audio/*"))
+                }
+                addEditButton("เปลี่ยน PNG") {
+                    editingIndex = index
+                    replacePngPicker.launch(arrayOf("image/png"))
+                }
+                addEditButton("เปลี่ยนรูปสินค้า") {
+                    editingIndex = index
+                    replaceProductPicker.launch(arrayOf("image/*"))
+                }
+
+                val cardParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+                if (index == rowStart) {
+                    cardParams.marginEnd = dp(5)
+                } else {
+                    cardParams.marginStart = dp(5)
+                }
+                row.addView(card, cardParams)
             }
 
-            addFileLine("วิดีโอ", item.video)
-            addFileLine("เสียงพากย์", item.voice)
-            addFileLine("PNG", item.png)
-            addFileLine("รูปสินค้า", item.product)
-
-            val voiceButton = makeButton("เปลี่ยนเสียงคลิปนี้")
-            voiceButton.setOnClickListener {
-                editingIndex = index
-                replaceVoicePicker.launch(arrayOf("audio/*"))
-            }
-            card.addView(voiceButton)
-
-            val pngButton = makeButton("เปลี่ยน PNG คลิปนี้")
-            pngButton.setOnClickListener {
-                editingIndex = index
-                replacePngPicker.launch(arrayOf("image/png"))
-            }
-            card.addView(pngButton)
-
-            val productButton = makeButton("เปลี่ยนรูปสินค้าคลิปนี้")
-            productButton.setOnClickListener {
-                editingIndex = index
-                replaceProductPicker.launch(arrayOf("image/*"))
-            }
-            card.addView(productButton)
-
-            val params = LinearLayout.LayoutParams(
+            val rowParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            params.bottomMargin = dp(12)
-            content.addView(card, params)
+            rowParams.bottomMargin = dp(10)
+            content.addView(row, rowParams)
         }
 
         var selectedBrightness = 0f
@@ -463,8 +491,7 @@ class MainActivity : ComponentActivity() {
                     fromUser: Boolean
                 ) {
                     selectedBrightness = (progress - 100) / 100f
-                    brightnessLabel.text =
-                        "ความสว่าง: ${progress - 100}"
+                    brightnessLabel.text = "ความสว่าง: ${progress - 100}"
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -475,21 +502,45 @@ class MainActivity : ComponentActivity() {
 
         val progressText = TextView(this)
         progressText.text = "พร้อมสร้าง ${assignments.size} คลิป"
-        progressText.textSize = 15f
+        progressText.textSize = 14f
         progressText.setTextColor(Color.WHITE)
         progressText.gravity = Gravity.CENTER
-        progressText.setPadding(0, dp(18), 0, dp(8))
+        progressText.setPadding(0, dp(14), 0, dp(6))
         content.addView(progressText)
 
+        val etaCapsule = TextView(this)
+        etaCapsule.text = "⏱ เวลาที่เหลือจะแสดงระหว่างประมวลผล"
+        etaCapsule.textSize = 12f
+        etaCapsule.gravity = Gravity.CENTER
+        etaCapsule.setTextColor(Color.WHITE)
+        etaCapsule.setPadding(dp(14), dp(9), dp(14), dp(9))
+        etaCapsule.background = GradientDrawable().apply {
+            setColor(Color.rgb(73, 50, 100))
+            cornerRadius = dp(24).toFloat()
+            setStroke(dp(1), Color.rgb(205, 170, 245))
+        }
+        content.addView(
+            etaCapsule,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(8)
+            }
+        )
+
         val progressBar = ProgressBar(
-            this, null, android.R.attr.progressBarStyleHorizontal
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
         )
         progressBar.max = assignments.size
         progressBar.progress = 0
         content.addView(
             progressBar,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(14)
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(14)
             )
         )
 
@@ -498,42 +549,105 @@ class MainActivity : ComponentActivity() {
             exportButton.isEnabled = false
             exportButton.text = "กำลังเริ่ม Export..."
             progressText.text = "กำลังเตรียมไฟล์..."
+            etaCapsule.text = "⏱ กำลังประเมินเวลาที่เหลือ..."
             progressBar.progress = 0
 
             val engine = VideoExportEngine(this)
             exportEngine = engine
-            engine.export(assignments, object : VideoExportEngine.Listener {
-                override fun onProgress(completed: Int, total: Int) {
-                    progressBar.max = total
-                    progressBar.progress = completed
-                    progressText.text = "กำลังประมวลผล $completed/$total คลิป"
-                    exportButton.text = "กำลังสร้าง $completed/$total"
-                }
+            engine.export(
+                assignments,
+                object : VideoExportEngine.Listener {
+                    override fun onProgress(completed: Int, total: Int) {
+                        progressBar.max = total
+                        progressBar.progress = completed
+                        val percent = completed * 100 / total
+                        progressText.text =
+                            "กำลังประมวลผล $completed/$total คลิป ($percent%)"
+                        exportButton.text = "กำลังสร้าง $completed/$total"
+                    }
 
-                override fun onComplete() {
-                    progressText.text = "สร้างคลิปครบ ${assignments.size} คลิปแล้ว"
-                    exportButton.text = "สร้างเสร็จแล้ว"
-                    showMessage("Export เสร็จแล้ว ตรวจสอบใน Movies/CharlotteVideoMaker")
-                    exportEngine = null
-                }
+                    override fun onEta(remainingMillis: Long) {
+                        if (remainingMillis <= 0L) {
+                            etaCapsule.text = "⏱ กำลังประเมินเวลาที่เหลือ..."
+                        } else {
+                            val minutes = remainingMillis / 60000
+                            val seconds = (remainingMillis % 60000) / 1000
+                            etaCapsule.text =
+                                if (minutes > 0) {
+                                    "⏱ เหลือประมาณ $minutes นาที $seconds วินาที"
+                                } else {
+                                    "⏱ เหลือประมาณ $seconds วินาที"
+                                }
+                        }
+                    }
 
-                override fun onError(message: String) {
-                    progressText.text = "Export หยุดทำงาน: $message"
-                    exportButton.text = "ลองเริ่มสร้างใหม่"
-                    exportButton.isEnabled = true
-                    exportEngine = null
-                    showMessage(message)
-                }
-            }, selectedBrightness)
+                    override fun onComplete() {
+                        progressBar.progress = progressBar.max
+                        progressText.text =
+                            "สร้างคลิปครบ ${assignments.size}/${assignments.size} คลิป (100%)"
+                        etaCapsule.text = "✓ ประมวลผลเสร็จสมบูรณ์"
+                        exportButton.text = "สร้างเสร็จแล้ว"
+                        showMessage("Export เสร็จแล้ว ตรวจสอบใน Movies/CharlotteVideoMaker")
+                        exportEngine = null
+                    }
+
+                    override fun onError(message: String) {
+                        progressText.text = "Export หยุดทำงาน: $message"
+                        etaCapsule.text = "การประมวลผลหยุดแล้ว"
+                        exportButton.text = "ลองเริ่มสร้างใหม่"
+                        exportButton.isEnabled = true
+                        exportEngine = null
+                        showMessage(message)
+                    }
+                },
+                selectedBrightness
+            )
         }
         content.addView(exportButton)
 
         val backButton = makeButton("กลับไปหน้าเลือกไฟล์")
-        backButton.setOnClickListener { setContentView(homeView) }
+        backButton.setOnClickListener {
+            setContentView(homeView)
+        }
         content.addView(backButton)
 
         scroll.addView(content)
-        setContentView(scroll)
+        root.addView(
+            scroll,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val bottomButton = TextView(this)
+        bottomButton.text = "↓ ลงล่างสุด"
+        bottomButton.textSize = 13f
+        bottomButton.typeface = Typeface.DEFAULT_BOLD
+        bottomButton.setTextColor(Color.WHITE)
+        bottomButton.gravity = Gravity.CENTER
+        bottomButton.setPadding(dp(18), dp(12), dp(18), dp(12))
+        bottomButton.background = GradientDrawable().apply {
+            setColor(Color.rgb(139, 92, 246))
+            cornerRadius = dp(28).toFloat()
+            setStroke(dp(1), Color.WHITE)
+        }
+        bottomButton.elevation = dp(8).toFloat()
+        bottomButton.setOnClickListener {
+            scroll.post {
+                scroll.fullScroll(View.FOCUS_DOWN)
+            }
+        }
+
+        val floatingParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        )
+        floatingParams.setMargins(dp(8), dp(8), dp(16), dp(16))
+        root.addView(bottomButton, floatingParams)
+
+        setContentView(root)
     }
 
     private fun showMessage(message: String) {

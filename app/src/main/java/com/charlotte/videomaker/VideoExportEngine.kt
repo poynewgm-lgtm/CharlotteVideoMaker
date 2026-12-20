@@ -7,9 +7,11 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -31,6 +33,7 @@ class VideoExportEngine(private val context: Context) {
 
     interface Listener {
         fun onProgress(completed: Int, total: Int)
+        fun onEta(remainingMillis: Long) {}
         fun onComplete()
         fun onError(message: String)
     }
@@ -40,7 +43,18 @@ class VideoExportEngine(private val context: Context) {
         private const val FRAME_HEIGHT = 1920
         private const val PRODUCT_SIZE = 400
         private const val TOP_MARGIN = 40
-        private const val GOLD = 0xFFD4AF37.toInt()
+        private val pastelColors = intArrayOf(
+            0xFFF6B8C8.toInt(),
+            0xFFAFCBFA.toInt(),
+            0xFFC9B8F0.toInt(),
+            0xFFB5E5D2.toInt(),
+            0xFFF8E3A1.toInt(),
+            0xFFFFC6A8.toInt(),
+            0xFFDDBBEA.toInt(),
+            0xFFB9E3F5.toInt(),
+            0xFFC9DDBB.toInt(),
+            0xFFF5B5AE.toInt()
+        )
     }
 
     private var transformer: Transformer? = null
@@ -53,6 +67,7 @@ class VideoExportEngine(private val context: Context) {
     private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
     private var callback: Listener? = null
     private var brightnessValue = 0f
+    private var batchStartTime = 0L
 
     fun export(
         clips: List<VideoBatchProcessor.ClipAssignment>,
@@ -74,6 +89,8 @@ class VideoExportEngine(private val context: Context) {
         brightnessValue = brightness
         completed = 0
         total = clips.size
+        batchStartTime = SystemClock.elapsedRealtime()
+        callback?.onEta(0L)
         cancelled = false
         exportNext()
     }
@@ -109,46 +126,61 @@ class VideoExportEngine(private val context: Context) {
 
             val left = (FRAME_WIDTH - PRODUCT_SIZE) / 2f
             val top = TOP_MARGIN.toFloat()
-            val right = left + PRODUCT_SIZE
-            val bottom = top + PRODUCT_SIZE
+            val bounds = RectF(
+                left,
+                top,
+                left + PRODUCT_SIZE,
+                top + PRODUCT_SIZE
+            )
+            val radius = 28f
+            val color = pastelColors.random()
 
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = GOLD
+            val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
                 style = Paint.Style.FILL
             }
-
-            canvas.drawRect(left, top, right, bottom, borderPaint)
-
-            val inset = 8f
-            val available = RectF(
-                left + inset,
-                top + inset,
-                right - inset,
-                bottom - inset
-            )
+            canvas.drawRoundRect(bounds, radius, radius, backgroundPaint)
 
             val scale = minOf(
-                available.width() / product.width,
-                available.height() / product.height
+                bounds.width() / product.width,
+                bounds.height() / product.height
             )
-
             val drawWidth = product.width * scale
             val drawHeight = product.height * scale
-            val drawLeft = available.centerX() - drawWidth / 2f
-            val drawTop = available.centerY() - drawHeight / 2f
-
             val destination = RectF(
-                drawLeft,
-                drawTop,
-                drawLeft + drawWidth,
-                drawTop + drawHeight
+                bounds.centerX() - drawWidth / 2f,
+                bounds.centerY() - drawHeight / 2f,
+                bounds.centerX() + drawWidth / 2f,
+                bounds.centerY() + drawHeight / 2f
             )
 
+            val clipPath = Path().apply {
+                addRoundRect(bounds, radius, radius, Path.Direction.CW)
+            }
+
+            val saveCount = canvas.save()
+            canvas.clipPath(clipPath)
             canvas.drawBitmap(
                 product,
                 null,
                 destination,
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            canvas.restoreToCount(saveCount)
+
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.STROKE
+                strokeWidth = 14f
+            }
+            val borderBounds = RectF(bounds).apply {
+                inset(7f, 7f)
+            }
+            canvas.drawRoundRect(
+                borderBounds,
+                radius - 7f,
+                radius - 7f,
+                borderPaint
             )
 
             return result
@@ -284,6 +316,10 @@ class VideoExportEngine(private val context: Context) {
 
                             completed++
                             callback?.onProgress(completed, total)
+                            val elapsed = SystemClock.elapsedRealtime() - batchStartTime
+                            val average = if (completed > 0) elapsed / completed else 0L
+                            val remaining = average * (total - completed)
+                            callback?.onEta(remaining)
                             exportNext()
 
                         } catch (e: Exception) {
