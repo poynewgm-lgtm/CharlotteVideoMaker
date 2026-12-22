@@ -226,7 +226,7 @@ class VideoExportEngine(private val context: Context) {
 
                     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         typeface = font
-                        textSize = textSize
+                        this.textSize = textSize
                         textAlign = Paint.Align.CENTER
                         style = Paint.Style.STROKE
                         strokeWidth = clip.textStrokeWidth.coerceIn(2f, 40f)
