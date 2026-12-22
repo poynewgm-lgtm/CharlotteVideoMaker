@@ -359,7 +359,7 @@ class VideoExportEngine(private val context: Context) {
             }
 
             val composition = Composition.Builder(
-                *sequences.toTypedArray()
+                sequences
             ).build()
 
             val encoderFactory = DefaultEncoderFactory.Builder(context)
