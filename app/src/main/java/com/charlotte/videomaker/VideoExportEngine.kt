@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -105,101 +106,157 @@ class VideoExportEngine(private val context: Context) {
         exportNext()
     }
 
-    private fun createOverlay(clip: VideoBatchProcessor.ClipAssignment): Bitmap {
-        val png = context.contentResolver.openInputStream(clip.png)?.use {
-            BitmapFactory.decodeStream(it)
-        } ?: throw Exception("อ่านไฟล์ PNG ไม่สำเร็จ")
-
-        if (png.width != FRAME_WIDTH || png.height != FRAME_HEIGHT) {
-            png.recycle()
-            throw Exception("PNG ต้องมีขนาด 1080×1920 พิกเซล")
+    private fun createOverlay(clip: VideoBatchProcessor.ClipAssignment): Bitmap? {
+        if (clip.png == null && clip.product == null && clip.overlayText.isNullOrBlank()) {
+            return null
         }
 
-        val product = try {
-            context.contentResolver.openInputStream(clip.product)?.use {
-                BitmapFactory.decodeStream(it)
-            } ?: throw Exception("อ่านรูปสินค้าไม่สำเร็จ")
-        } catch (e: Exception) {
-            png.recycle()
-            throw e
-        }
-
-        val result = Bitmap.createBitmap(
-            FRAME_WIDTH,
-            FRAME_HEIGHT,
-            Bitmap.Config.ARGB_8888
-        )
+        var png: Bitmap? = null
+        var product: Bitmap? = null
 
         try {
-            val canvas = Canvas(result)
-            canvas.drawBitmap(png, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+            clip.png?.let { uri ->
+                png = context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it)
+                } ?: throw Exception("อ่านไฟล์ PNG ไม่สำเร็จ")
 
-            val left = (FRAME_WIDTH - PRODUCT_SIZE) / 2f
-            val top = TOP_MARGIN.toFloat()
-            val bounds = RectF(
-                left,
-                top,
-                left + PRODUCT_SIZE,
-                top + PRODUCT_SIZE
-            )
-            val radius = 28f
-            val color = pastelColors.random()
-
-            val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                style = Paint.Style.FILL
-            }
-            canvas.drawRoundRect(bounds, radius, radius, backgroundPaint)
-
-            val scale = minOf(
-                bounds.width() / product.width,
-                bounds.height() / product.height
-            )
-            val drawWidth = product.width * scale
-            val drawHeight = product.height * scale
-            val destination = RectF(
-                bounds.centerX() - drawWidth / 2f,
-                bounds.centerY() - drawHeight / 2f,
-                bounds.centerX() + drawWidth / 2f,
-                bounds.centerY() + drawHeight / 2f
-            )
-
-            val clipPath = Path().apply {
-                addRoundRect(bounds, radius, radius, Path.Direction.CW)
+                if (png!!.width != FRAME_WIDTH || png!!.height != FRAME_HEIGHT) {
+                    throw Exception("PNG ต้องมีขนาด 1080×1920 พิกเซล")
+                }
             }
 
-            val saveCount = canvas.save()
-            canvas.clipPath(clipPath)
-            canvas.drawBitmap(
-                product,
-                null,
-                destination,
-                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            )
-            canvas.restoreToCount(saveCount)
+            clip.product?.let { uri ->
+                product = context.contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it)
+                } ?: throw Exception("อ่านรูปสินค้าไม่สำเร็จ")
+            }
 
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                style = Paint.Style.STROKE
-                strokeWidth = 14f
-            }
-            val borderBounds = RectF(bounds).apply {
-                inset(7f, 7f)
-            }
-            canvas.drawRoundRect(
-                borderBounds,
-                radius - 7f,
-                radius - 7f,
-                borderPaint
+            val result = Bitmap.createBitmap(
+                FRAME_WIDTH,
+                FRAME_HEIGHT,
+                Bitmap.Config.ARGB_8888
             )
 
-            return result
-        } catch (e: Exception) {
-            result.recycle()
-            throw e
+            try {
+                val canvas = Canvas(result)
+
+                png?.let {
+                    canvas.drawBitmap(it, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+                }
+
+                product?.let { image ->
+                    val left = (FRAME_WIDTH - PRODUCT_SIZE) / 2f
+                    val top = TOP_MARGIN.toFloat()
+                    val bounds = RectF(left, top, left + PRODUCT_SIZE, top + PRODUCT_SIZE)
+                    val radius = 28f
+                    val color = pastelColors.random()
+
+                    val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        this.color = color
+                        style = Paint.Style.FILL
+                    }
+                    canvas.drawRoundRect(bounds, radius, radius, backgroundPaint)
+
+                    val scale = minOf(
+                        bounds.width() / image.width,
+                        bounds.height() / image.height
+                    )
+                    val drawWidth = image.width * scale
+                    val drawHeight = image.height * scale
+                    val destination = RectF(
+                        bounds.centerX() - drawWidth / 2f,
+                        bounds.centerY() - drawHeight / 2f,
+                        bounds.centerX() + drawWidth / 2f,
+                        bounds.centerY() + drawHeight / 2f
+                    )
+
+                    val clipPath = Path().apply {
+                        addRoundRect(bounds, radius, radius, Path.Direction.CW)
+                    }
+                    val saveCount = canvas.save()
+                    canvas.clipPath(clipPath)
+                    canvas.drawBitmap(
+                        image,
+                        null,
+                        destination,
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    )
+                    canvas.restoreToCount(saveCount)
+
+                    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        this.color = color
+                        style = Paint.Style.STROKE
+                        strokeWidth = 14f
+                    }
+                    val borderBounds = RectF(bounds).apply { inset(7f, 7f) }
+                    canvas.drawRoundRect(
+                        borderBounds,
+                        radius - 7f,
+                        radius - 7f,
+                        borderPaint
+                    )
+                }
+
+                clip.overlayText?.takeIf { it.isNotBlank() }?.let { text ->
+                    val fonts = arrayOf(
+                        Typeface.DEFAULT_BOLD,
+                        Typeface.SANS_SERIF,
+                        Typeface.SERIF,
+                        Typeface.MONOSPACE,
+                        Typeface.create("sans-serif-rounded", Typeface.BOLD)
+                    )
+                    val font = fonts.getOrElse(clip.textFontIndex) {
+                        Typeface.DEFAULT_BOLD
+                    }
+                    val centerX = clip.textCenterX.coerceIn(0f, 1f) * FRAME_WIDTH
+                    val centerY = clip.textCenterY.coerceIn(0f, 1f) * FRAME_HEIGHT
+                    val textSize = 76f * clip.textScale.coerceIn(0.3f, 3f)
+
+                    val saveCount = canvas.save()
+                    canvas.rotate(clip.textRotation, centerX, centerY)
+
+                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        typeface = font
+                        textSize = textSize
+                        textAlign = Paint.Align.CENTER
+                        style = Paint.Style.STROKE
+                        strokeWidth = clip.textStrokeWidth.coerceIn(2f, 40f)
+                        strokeJoin = Paint.Join.ROUND
+                        color = clip.textStrokeColor
+                    }
+                    canvas.drawText(text, centerX, centerY, textPaint)
+
+                    textPaint.color = clip.textFillColor
+                    textPaint.style = Paint.Style.FILL
+                    canvas.drawText(text, centerX, centerY, textPaint)
+                    canvas.restoreToCount(saveCount)
+                } else {
+                        listOf(Color.BLACK, Color.WHITE, 0xFF202020.toInt()).random()
+                    }
+
+                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = strokeColor
+                        textSize = 76f
+                        textAlign = Paint.Align.CENTER
+                        style = Paint.Style.STROKE
+                        strokeWidth = 14f
+                        strokeJoin = Paint.Join.ROUND
+                    }
+                    canvas.drawText(text, FRAME_WIDTH / 2f, FRAME_HEIGHT * 0.72f, textPaint)
+
+                    textPaint.color = fillColor
+                    textPaint.style = Paint.Style.FILL
+                    canvas.drawText(text, FRAME_WIDTH / 2f, FRAME_HEIGHT * 0.72f, textPaint)
+                }
+
+                return result
+            } catch (e: Exception) {
+                result.recycle()
+                throw e
+            }
         } finally {
-            png.recycle()
-            product.recycle()
+            png?.recycle()
+            product?.recycle()
         }
     }
 
@@ -215,9 +272,6 @@ class VideoExportEngine(private val context: Context) {
         val index = completed
 
         try {
-            val overlay = createOverlay(clip)
-            currentOverlayBitmap = overlay
-
             val values = ContentValues().apply {
                 put(
                     MediaStore.Video.Media.DISPLAY_NAME,
@@ -247,9 +301,8 @@ class VideoExportEngine(private val context: Context) {
             )
             currentOutputFile = outputFile
 
-            val overlayEffect = OverlayEffect(
-                listOf(BitmapOverlay.createStaticBitmapOverlay(overlay))
-            )
+            val overlay = createOverlay(clip)
+            currentOverlayBitmap = overlay
 
             val videoEffects = mutableListOf<androidx.media3.common.Effect>()
 
@@ -268,7 +321,13 @@ class VideoExportEngine(private val context: Context) {
                 videoEffects.add(SharpnessEffect(sharpnessValue))
             }
 
-            videoEffects.add(overlayEffect)
+            overlay?.let {
+                videoEffects.add(
+                    OverlayEffect(
+                        listOf(BitmapOverlay.createStaticBitmapOverlay(it))
+                    )
+                )
+            }
 
             val clip15Seconds = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(0)
@@ -287,24 +346,28 @@ class VideoExportEngine(private val context: Context) {
                 .setEffects(Effects(emptyList(), videoEffects))
                 .build()
 
-            val voiceMediaItem = MediaItem.Builder()
-                .setUri(clip.voice)
-                .setClippingConfiguration(clip15Seconds)
-                .build()
-
-            val voiceItem = EditedMediaItem.Builder(
-                voiceMediaItem
-            ).build()
-
             val videoSequence =
                 EditedMediaItemSequence.withVideoFrom(listOf(videoItem))
 
-            val voiceSequence =
-                EditedMediaItemSequence.withAudioFrom(listOf(voiceItem))
+            val sequences = mutableListOf(videoSequence)
+
+            clip.voice?.let { voiceUri ->
+                val voiceMediaItem = MediaItem.Builder()
+                    .setUri(voiceUri)
+                    .setClippingConfiguration(clip15Seconds)
+                    .build()
+
+                val voiceItem = EditedMediaItem.Builder(
+                    voiceMediaItem
+                ).build()
+
+                sequences.add(
+                    EditedMediaItemSequence.withAudioFrom(listOf(voiceItem))
+                )
+            }
 
             val composition = Composition.Builder(
-                videoSequence,
-                voiceSequence
+                *sequences.toTypedArray()
             ).build()
 
             val encoderFactory = DefaultEncoderFactory.Builder(context)

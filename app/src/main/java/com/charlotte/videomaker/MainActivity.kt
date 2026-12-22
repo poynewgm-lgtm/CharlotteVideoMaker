@@ -2,6 +2,10 @@ package com.charlotte.videomaker
 
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Paint
+import android.graphics.Canvas
+import android.view.MotionEvent
+import android.media.MediaMetadataRetriever
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -19,6 +23,14 @@ class MainActivity : ComponentActivity() {
     private val audios = mutableListOf<Uri>()
     private val pngs = mutableListOf<Uri>()
     private val products = mutableListOf<Uri>()
+    private val textLines = mutableListOf<String>()
+    private var textCenterX = 0.5f
+    private var textCenterY = 0.72f
+    private var textScale = 1f
+    private var textRotation = 0f
+    private var textStrokeWidth = 14f
+    private var textFontIndex = 0
+
     private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
     private var editingIndex = -1
     private lateinit var homeView: ScrollView
@@ -214,11 +226,23 @@ class MainActivity : ComponentActivity() {
         }
 
         val note = TextView(this)
-        note.text = "หมายเหตุ: จำนวนเสียง PNG และรูปสินค้าต้องเท่ากับจำนวนวิดีโอ"
+        note.text = "เสียงสุ่มใช้ซ้ำได้ | PNG และรูปสินค้าเลือกหรือไม่เลือกก็ได้ แต่ถ้าเลือกต้องมีจำนวนเท่ากับวิดีโอ"
         note.textSize = 13f
         note.setTextColor(Color.rgb(255, 225, 250))
         note.setPadding(dp(8), dp(12), dp(8), dp(12))
         content.addView(note)
+
+        val textButton = makeButton("✍️ สร้างข้อความบนคลิป")
+        textButton.setOnClickListener {
+            showTextEditor()
+        }
+        content.addView(
+            textButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(54)
+            )
+        )
 
         val checkButton = makeButton("ตรวจสอบความพร้อม")
         checkButton.setOnClickListener {
@@ -237,6 +261,378 @@ class MainActivity : ComponentActivity() {
         homeView = scroll
         setContentView(scroll)
         updateCounts()
+    }
+
+    private fun showTextEditor() {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(dp(18), dp(22), dp(18), dp(24))
+
+        val title = TextView(this)
+        title.text = "✍️ ข้อความสำหรับคลิป"
+        title.textSize = 23f
+        title.typeface = Typeface.DEFAULT_BOLD
+        title.setTextColor(Color.WHITE)
+        content.addView(title)
+
+        val hint = TextView(this)
+        hint.text = "พิมพ์ข้อความแยกบรรทัดละ 1 ชุด ระบบจะสุ่มเลือก 1 บรรทัดต่อคลิป"
+        hint.textSize = 14f
+        hint.setTextColor(Color.WHITE)
+        hint.setPadding(0, dp(10), 0, dp(14))
+        content.addView(hint)
+
+        val editor = EditText(this)
+        editor.setText(textLines.joinToString("\n"))
+        editor.hint = "ตัวอย่าง\nลดราคา วันนี้เท่านั้น\nของดีต้องบอกต่อ\nกดตะกร้าได้เลย"
+        editor.setTextSize(17f)
+        editor.setTextColor(Color.DKGRAY)
+        editor.setHintTextColor(Color.GRAY)
+        editor.gravity = Gravity.TOP or Gravity.START
+        editor.minLines = 8
+        editor.maxLines = 20
+        editor.setPadding(dp(14), dp(14), dp(14), dp(14))
+        editor.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+            android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+
+        val editorBackground = GradientDrawable()
+        editorBackground.setColor(Color.WHITE)
+        editorBackground.cornerRadius = dp(16).toFloat()
+        editor.background = editorBackground
+        content.addView(
+            editor,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(230)
+            )
+        )
+
+        val previewButton = makeButton("ดูตัวอย่างและจัดตำแหน่ง")
+        previewButton.setOnClickListener {
+            val lines = editor.text.toString()
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            textLines.clear()
+            textLines.addAll(lines)
+            showTextPreview(scroll)
+        }
+        content.addView(
+            previewButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(54)
+            )
+        )
+
+        val saveButton = makeButton("บันทึกข้อความ")
+        saveButton.setOnClickListener {
+            val lines = editor.text.toString()
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+            textLines.clear()
+            textLines.addAll(lines)
+            setContentView(homeView)
+            showMessage("บันทึกข้อความแล้ว ${textLines.size} ชุด")
+        }
+        content.addView(
+            saveButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(54)
+            )
+        )
+
+        val backButton = makeButton("กลับหน้าแรก")
+        backButton.setOnClickListener {
+            setContentView(homeView)
+        }
+        content.addView(
+            backButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(54)
+            )
+        )
+
+        scroll.addView(content)
+        setContentView(scroll)
+    }
+
+
+    private inner class TextOverlayPreviewView(
+        context: android.content.Context,
+        private val previewText: String
+    ) : View(context) {
+        var fillColor: Int = Color.WHITE
+        var strokeColor: Int = Color.BLACK
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+
+            val cx = textCenterX.coerceIn(0.02f, 0.98f) * width
+            val cy = textCenterY.coerceIn(0.02f, 0.98f) * height
+            val ratio = width / 1080f
+            val save = canvas.save()
+            canvas.rotate(textRotation, cx, cy)
+
+            val fonts = arrayOf(
+                Typeface.DEFAULT_BOLD,
+                Typeface.SANS_SERIF,
+                Typeface.SERIF,
+                Typeface.MONOSPACE,
+                Typeface.create("sans-serif-rounded", Typeface.BOLD)
+            )
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = fonts.getOrElse(textFontIndex) { Typeface.DEFAULT_BOLD }
+                textSize = 76f * textScale.coerceIn(0.3f, 3f) * ratio
+                textAlign = Paint.Align.CENTER
+                strokeWidth = textStrokeWidth.coerceIn(2f, 40f) * ratio
+                strokeJoin = Paint.Join.ROUND
+            }
+
+            paint.style = Paint.Style.STROKE
+            paint.color = strokeColor
+            canvas.drawText(previewText, cx, cy, paint)
+
+            paint.style = Paint.Style.FILL
+            paint.color = fillColor
+            canvas.drawText(previewText, cx, cy, paint)
+            canvas.restoreToCount(save)
+        }
+    }
+
+    private fun showTextPreview(returnView: View) {
+        if (videos.isEmpty()) {
+            showMessage("กรุณาเลือกวิดีโอก่อนดูตัวอย่าง")
+            return
+        }
+
+        val bitmap = try {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(this, videos.first())
+                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } finally {
+                retriever.release()
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        if (bitmap == null) {
+            showMessage("อ่านภาพตัวอย่างจากวิดีโอไม่ได้")
+            return
+        }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(18))
+            setBackgroundColor(Color.rgb(35, 15, 75))
+        }
+
+        val title = TextView(this).apply {
+            text = "✦ ตัวอย่างข้อความบนคลิป ✦"
+            textSize = 21f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        root.addView(title)
+
+        val previewFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+        val image = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        previewFrame.addView(
+            image,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val sampleText = textLines.firstOrNull() ?: "ตัวอย่างข้อความ"
+        val overlay = TextOverlayPreviewView(this, sampleText)
+        assignments.firstOrNull()?.let {
+            overlay.fillColor = it.textFillColor
+            overlay.strokeColor = it.textStrokeColor
+        }
+        previewFrame.addView(
+            overlay,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        root.addView(
+            previewFrame,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(500)
+            ).apply {
+                topMargin = dp(14)
+                bottomMargin = dp(12)
+            }
+        )
+
+        var lastX = 0f
+        var lastY = 0f
+        var startDistance = 0f
+        var startAngle = 0f
+        var startScale = textScale
+        var startRotation = textRotation
+
+        fun distance(event: MotionEvent): Float {
+            val dx = event.getX(0) - event.getX(1)
+            val dy = event.getY(0) - event.getY(1)
+            return kotlin.math.sqrt(dx * dx + dy * dy)
+        }
+
+        fun angle(event: MotionEvent): Float {
+            return Math.toDegrees(
+                kotlin.math.atan2(
+                    (event.getY(1) - event.getY(0)).toDouble(),
+                    (event.getX(1) - event.getX(0)).toDouble()
+                )
+            ).toFloat()
+        }
+
+        overlay.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    lastX = event.x
+                    lastY = event.y
+                    true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (event.pointerCount >= 2) {
+                        startDistance = distance(event).coerceAtLeast(1f)
+                        startAngle = angle(event)
+                        startScale = textScale
+                        startRotation = textRotation
+                    }
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (event.pointerCount >= 2) {
+                        val currentDistance = distance(event)
+                        textScale = (startScale * currentDistance / startDistance.coerceAtLeast(1f))
+                            .coerceIn(0.3f, 3f)
+                        textRotation = startRotation + angle(event) - startAngle
+                    } else {
+                        textCenterX = (textCenterX + (event.x - lastX) / overlay.width)
+                            .coerceIn(0.02f, 0.98f)
+                        textCenterY = (textCenterY + (event.y - lastY) / overlay.height)
+                            .coerceIn(0.02f, 0.98f)
+                        lastX = event.x
+                        lastY = event.y
+                    }
+                    overlay.invalidate()
+                    true
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    lastX = event.getX(0)
+                    lastY = event.getY(0)
+                    startScale = textScale
+                    startRotation = textRotation
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+
+        val instruction = TextView(this).apply {
+            text = "ลาก 1 นิ้วเพื่อย้ายข้อความ • ใช้ 2 นิ้วเพื่อย่อ–ขยายและหมุน"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        root.addView(instruction)
+
+        val strokeLabel = TextView(this).apply {
+            text = "ความหนาเส้นขอบ: ${textStrokeWidth.toInt()}"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }
+        root.addView(strokeLabel)
+
+        val strokeBar = SeekBar(this).apply {
+            max = 38
+            progress = (textStrokeWidth.toInt() - 2).coerceIn(0, 38)
+        }
+        strokeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                textStrokeWidth = (progress + 2).toFloat()
+                strokeLabel.text = "ความหนาเส้นขอบ: ${textStrokeWidth.toInt()}"
+                overlay.invalidate()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        root.addView(strokeBar)
+
+        val fontLabel = TextView(this).apply {
+            text = "รูปแบบตัวอักษร"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }
+        root.addView(fontLabel)
+
+        val fontSpinner = Spinner(this)
+        val fontNames = listOf("หนา", "Sans", "Serif", "Monospace", "มนกลม")
+        fontSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            fontNames
+        )
+        fontSpinner.setSelection(textFontIndex.coerceIn(0, fontNames.lastIndex))
+        fontSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                textFontIndex = position
+                overlay.invalidate()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        root.addView(fontSpinner)
+
+        val saveButton = makeButton("บันทึกตำแหน่งและรูปแบบ")
+        saveButton.setOnClickListener {
+            setContentView(returnView)
+            showMessage("บันทึกตำแหน่ง ขนาด มุมหมุน และฟอนต์แล้ว")
+        }
+        root.addView(
+            saveButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(52)
+            ).apply { topMargin = dp(12) }
+        )
+
+        val backButton = makeButton("กลับไปแก้ข้อความ")
+        backButton.setOnClickListener {
+            setContentView(returnView)
+        }
+        root.addView(
+            backButton,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(52)
+            ).apply { topMargin = dp(8) }
+        )
+
+        val scroll = ScrollView(this)
+        scroll.addView(root)
+        setContentView(scroll)
     }
 
     private fun addCard(
@@ -327,38 +723,40 @@ class MainActivity : ComponentActivity() {
         productCount.text = "เลือกแล้ว ${products.size}/50 รูป"
     }
 
-    private fun checkReady() {
+private fun checkReady() {
         val count = videos.size
-
         if (count !in 1..50) {
             showMessage("กรุณาเลือกวิดีโอ 1–50 คลิป")
             return
         }
-
-        if (audios.size != count) {
-            showMessage("จำนวนเสียงต้องเท่ากับวิดีโอ")
+        if (pngs.isNotEmpty() && pngs.size != count) {
+            showMessage("จำนวน PNG ต้องเท่ากับจำนวนวิดีโอ หรือไม่เลือก PNG เลย")
             return
         }
-
-        if (pngs.size != count) {
-            showMessage("จำนวน PNG ต้องเท่ากับวิดีโอ")
+        if (products.isNotEmpty() && products.size != count) {
+            showMessage("จำนวนรูปสินค้าต้องเท่ากับจำนวนวิดีโอ หรือไม่เลือกรูปสินค้าเลย")
             return
         }
-
-        if (products.size != count) {
-            showMessage("จำนวนรูปสินค้าต้องเท่ากับวิดีโอ")
-            return
-        }
-
         try {
-            assignments = VideoBatchProcessor.createAssignments(videos, audios, pngs, products)
+            assignments = VideoBatchProcessor.createAssignments(
+                videos, audios, pngs, products, textLines
+            ).map { clip ->
+                clip.copy(
+                    textCenterX = textCenterX,
+                    textCenterY = textCenterY,
+                    textScale = textScale,
+                    textRotation = textRotation,
+                    textStrokeWidth = textStrokeWidth,
+                    textFontIndex = textFontIndex
+                )
+            }
             refreshReviewScreen()
         } catch (e: Exception) {
             showMessage(e.message ?: "จับคู่ไฟล์ไม่สำเร็จ")
         }
     }
 
-    private fun refreshReviewScreen() {
+        private fun refreshReviewScreen() {
         val scroll = ScrollView(this)
         val root = FrameLayout(this)
         val content = LinearLayout(this)
@@ -384,7 +782,7 @@ class MainActivity : ComponentActivity() {
         content.addView(heading)
 
         val info = TextView(this)
-        info.text = "ทั้งหมด ${assignments.size} คลิป | เสียงและ PNG สุ่มจับคู่"
+        info.text = "ทั้งหมด ${assignments.size} คลิป | เสียงสุ่มใช้ซ้ำได้ | PNG และรูปสินค้าเป็นตัวเลือกเสริม"
         info.textSize = 13f
         info.setTextColor(Color.WHITE)
         info.gravity = Gravity.CENTER
@@ -415,9 +813,13 @@ class MainActivity : ComponentActivity() {
                 title.setTextColor(dark)
                 card.addView(title)
 
-                fun addFileLine(label: String, uri: Uri) {
+                fun addFileLine(label: String, uri: Uri?) {
                     val line = TextView(this)
-                    line.text = "$label: ${uri.lastPathSegment ?: "ไฟล์ที่เลือก"}"
+                    line.text = if (uri == null) {
+                        "$label: ไม่ใช้"
+                    } else {
+                        "$label: ${uri.lastPathSegment ?: "ไฟล์ที่เลือก"}"
+                    }
                     line.textSize = 10f
                     line.setTextColor(Color.DKGRAY)
                     line.setPadding(0, dp(4), 0, dp(4))
