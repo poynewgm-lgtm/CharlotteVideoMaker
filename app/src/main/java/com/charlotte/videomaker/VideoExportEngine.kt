@@ -198,15 +198,24 @@ class VideoExportEngine(private val context: Context) {
                 }
 
                 clip.overlayText?.takeIf { it.isNotBlank() }?.let { text ->
-                    val fonts = arrayOf(
-                        Typeface.DEFAULT_BOLD,
-                        Typeface.SANS_SERIF,
-                        Typeface.SERIF,
-                        Typeface.MONOSPACE,
-                        Typeface.create("sans-serif-rounded", Typeface.BOLD)
-                    )
-                    val font = fonts.getOrElse(clip.textFontIndex) {
-                        Typeface.DEFAULT_BOLD
+                    val customFontFile = clip.textFontFileName?.let {
+                        File(File(context.filesDir, "fonts"), it)
+                    }
+                    val font = if (customFontFile != null && customFontFile.isFile) {
+                        try {
+                            Typeface.createFromFile(customFontFile)
+                        } catch (_: Exception) {
+                            Typeface.DEFAULT_BOLD
+                        }
+                    } else {
+                        val fonts = arrayOf(
+                            Typeface.DEFAULT_BOLD,
+                            Typeface.SANS_SERIF,
+                            Typeface.SERIF,
+                            Typeface.MONOSPACE,
+                            Typeface.create("sans-serif-rounded", Typeface.BOLD)
+                        )
+                        fonts.getOrElse(clip.textFontIndex) { Typeface.DEFAULT_BOLD }
                     }
                     val centerX = clip.textCenterX.coerceIn(0f, 1f) * FRAME_WIDTH
                     val centerY = clip.textCenterY.coerceIn(0f, 1f) * FRAME_HEIGHT
@@ -230,26 +239,9 @@ class VideoExportEngine(private val context: Context) {
                     textPaint.style = Paint.Style.FILL
                     canvas.drawText(text, centerX, centerY, textPaint)
                     canvas.restoreToCount(saveCount)
-                } else {
-                        listOf(Color.BLACK, Color.WHITE, 0xFF202020.toInt()).random()
-                    }
-
-                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = strokeColor
-                        textSize = 76f
-                        textAlign = Paint.Align.CENTER
-                        style = Paint.Style.STROKE
-                        strokeWidth = 14f
-                        strokeJoin = Paint.Join.ROUND
-                    }
-                    canvas.drawText(text, FRAME_WIDTH / 2f, FRAME_HEIGHT * 0.72f, textPaint)
-
-                    textPaint.color = fillColor
-                    textPaint.style = Paint.Style.FILL
-                    canvas.drawText(text, FRAME_WIDTH / 2f, FRAME_HEIGHT * 0.72f, textPaint)
                 }
 
-                return result
+                  return result
             } catch (e: Exception) {
                 result.recycle()
                 throw e

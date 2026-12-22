@@ -16,6 +16,7 @@ object VideoBatchProcessor {
         val textRotation: Float = 0f,
         val textStrokeWidth: Float = 14f,
         val textFontIndex: Int = 0,
+        val textFontFileName: String? = null,
         val textFillColor: Int = android.graphics.Color.WHITE,
         val textStrokeColor: Int = android.graphics.Color.BLACK
     )

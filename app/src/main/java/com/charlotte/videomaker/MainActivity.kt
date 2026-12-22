@@ -16,6 +16,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
     private var textRotation = 0f
     private var textStrokeWidth = 14f
     private var textFontIndex = 0
+    private var textFontFileName: String? = null
+    private var previewReturnView: View? = null
 
     private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
     private var editingIndex = -1
@@ -154,8 +157,95 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+
+    private val pickCustomFont =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                try {
+                    grantRead(uri)
+                    val file = importCustomFont(uri)
+                    textFontFileName = file.name
+                    textFontIndex = 0
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+                        .edit().putString("selected_font", file.name).apply()
+                    showTextPreview(previewReturnView ?: homeView)
+                    Toast.makeText(this, "นำเข้าฟอนต์ ${file.nameWithoutExtension} แล้ว", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    showMessage(e.message ?: "นำเข้าฟอนต์ไม่สำเร็จ")
+                }
+            }
+        }
+
+    private fun importedFontFiles(): List<File> {
+        return File(filesDir, "fonts").listFiles()
+            ?.filter { it.isFile && (it.extension.equals("ttf", true) || it.extension.equals("otf", true)) }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+    }
+
+    private fun importCustomFont(uri: Uri): File {
+        val dir = File(filesDir, "fonts")
+        if (!dir.exists() && !dir.mkdirs()) error("สร้างโฟลเดอร์ฟอนต์ไม่ได้")
+
+        val displayName = contentResolver.query(
+            uri,
+            arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                cursor.getString(0)
+            } else null
+        } ?: "custom_${System.currentTimeMillis()}.ttf"
+
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        require(ext == "ttf" || ext == "otf") {
+            "รองรับเฉพาะไฟล์ฟอนต์ .ttf และ .otf"
+        }
+
+        val safeName = displayName.substringBeforeLast('.')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(45).ifBlank { "custom_font" }
+
+        val target = File(dir, "${safeName}_${System.currentTimeMillis()}.$ext")
+        contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("อ่านไฟล์ฟอนต์ไม่ได้")
+
+        try {
+            Typeface.createFromFile(target)
+        } catch (e: Exception) {
+            target.delete()
+            throw IllegalArgumentException("ไฟล์นี้ไม่ใช่ฟอนต์ที่รองรับ")
+        }
+        return target
+    }
+
+    private fun selectedTextTypeface(): Typeface {
+        val custom = textFontFileName?.let { File(File(filesDir, "fonts"), it) }
+        if (custom != null && custom.isFile) {
+            try {
+                return Typeface.createFromFile(custom)
+            } catch (_: Exception) {
+            }
+        }
+        val builtIns = arrayOf(
+            Typeface.DEFAULT_BOLD,
+            Typeface.SANS_SERIF,
+            Typeface.SERIF,
+            Typeface.MONOSPACE,
+            Typeface.create("sans-serif-rounded", Typeface.BOLD)
+        )
+        return builtIns.getOrElse(textFontIndex.coerceIn(0, 4)) { Typeface.DEFAULT_BOLD }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        textFontFileName = getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+            .getString("selected_font", null)
+        if (textFontFileName != null &&
+            importedFontFiles().none { it.name == textFontFileName }) {
+            textFontFileName = null
+        }
 
         val scroll = ScrollView(this)
         scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(35, 15, 75), Color.rgb(130, 45, 145), Color.rgb(20, 80, 125), Color.rgb(85, 35, 115)))
@@ -380,15 +470,8 @@ class MainActivity : ComponentActivity() {
             val save = canvas.save()
             canvas.rotate(textRotation, cx, cy)
 
-            val fonts = arrayOf(
-                Typeface.DEFAULT_BOLD,
-                Typeface.SANS_SERIF,
-                Typeface.SERIF,
-                Typeface.MONOSPACE,
-                Typeface.create("sans-serif-rounded", Typeface.BOLD)
-            )
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = fonts.getOrElse(textFontIndex) { Typeface.DEFAULT_BOLD }
+                typeface = selectedTextTypeface()
                 textSize = 76f * textScale.coerceIn(0.3f, 3f) * ratio
                 textAlign = Paint.Align.CENTER
                 strokeWidth = textStrokeWidth.coerceIn(2f, 40f) * ratio
@@ -407,6 +490,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showTextPreview(returnView: View) {
+        previewReturnView = returnView
         if (videos.isEmpty()) {
             showMessage("กรุณาเลือกวิดีโอก่อนดูตัวอย่าง")
             return
@@ -589,21 +673,59 @@ class MainActivity : ComponentActivity() {
         root.addView(fontLabel)
 
         val fontSpinner = Spinner(this)
-        val fontNames = listOf("หนา", "Sans", "Serif", "Monospace", "มนกลม")
+        val builtInNames = listOf("หนา", "Sans", "Serif", "Monospace", "มนกลม")
+        val customFonts = importedFontFiles()
+        val fontNames = builtInNames + customFonts.map { "นำเข้า: ${it.nameWithoutExtension}" }
         fontSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             fontNames
         )
-        fontSpinner.setSelection(textFontIndex.coerceIn(0, fontNames.lastIndex))
+        val savedFontPosition = textFontFileName?.let { name ->
+            customFonts.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.plus(5)
+        } ?: textFontIndex.coerceIn(0, 4)
         fontSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                textFontIndex = position
+                if (position < 5) {
+                    textFontIndex = position
+                    textFontFileName = null
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+                        .edit().remove("selected_font").apply()
+                } else {
+                    textFontFileName = customFonts.getOrNull(position - 5)?.name
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+                        .edit().putString("selected_font", textFontFileName).apply()
+                }
                 overlay.invalidate()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
+        fontSpinner.setSelection(savedFontPosition.coerceIn(0, fontNames.lastIndex))
         root.addView(fontSpinner)
+
+        val importFontButton = makeButton("นำเข้าฟอนต์ .TTF / .OTF")
+        importFontButton.setOnClickListener {
+            pickCustomFont.launch(arrayOf("*/*"))
+        }
+        root.addView(importFontButton)
+
+        val deleteFontButton = makeButton("ลบฟอนต์ที่เลือก")
+        deleteFontButton.setOnClickListener {
+            val selected = textFontFileName
+            if (selected == null) {
+                showMessage("เลือกฟอนต์ที่นำเข้าก่อนจึงจะลบได้")
+            } else {
+                val file = File(File(filesDir, "fonts"), selected)
+                if (file.exists()) file.delete()
+                textFontFileName = null
+                textFontIndex = 0
+                getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+                    .edit().remove("selected_font").apply()
+                showTextPreview(returnView)
+                showMessage("ลบฟอนต์ที่เลือกแล้ว")
+            }
+        }
+        root.addView(deleteFontButton)
 
         val saveButton = makeButton("บันทึกตำแหน่งและรูปแบบ")
         saveButton.setOnClickListener {
@@ -747,7 +869,8 @@ private fun checkReady() {
                     textScale = textScale,
                     textRotation = textRotation,
                     textStrokeWidth = textStrokeWidth,
-                    textFontIndex = textFontIndex
+                    textFontIndex = textFontIndex,
+                    textFontFileName = textFontFileName
                 )
             }
             refreshReviewScreen()
