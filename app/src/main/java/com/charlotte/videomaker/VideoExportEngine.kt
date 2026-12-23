@@ -233,11 +233,10 @@ class VideoExportEngine(private val context: Context) {
                         strokeJoin = Paint.Join.ROUND
                         color = clip.textStrokeColor
                     }
-                    canvas.drawText(text, centerX, centerY, textPaint)
-
-                    textPaint.color = clip.textFillColor
-                    textPaint.style = Paint.Style.FILL
-                    canvas.drawText(text, centerX, centerY, textPaint)
+                    OverlayTextRenderer.draw(
+                        canvas, text, centerX, centerY, textPaint,
+                        clip.textFillColor, clip.textStrokeColor
+                    )
                     canvas.restoreToCount(saveCount)
                 }
 

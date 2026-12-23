@@ -33,6 +33,16 @@ class MainActivity : ComponentActivity() {
     private var textFontIndex = 0
     private var textFontFileName: String? = null
     private var previewReturnView: View? = null
+    private var previewScrollLocked = false
+
+    private inner class PreviewScrollView(context: android.content.Context) : ScrollView(context) {
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            return if (previewScrollLocked) false else super.onInterceptTouchEvent(event)
+        }
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            return if (previewScrollLocked) false else super.onTouchEvent(event)
+        }
+    }
 
     private var assignments: List<VideoBatchProcessor.ClipAssignment> = emptyList()
     private var editingIndex = -1
@@ -323,6 +333,14 @@ class MainActivity : ComponentActivity() {
         content.addView(note)
 
         val textButton = makeButton("✍️ สร้างข้อความบนคลิป")
+        textButton.setTextColor(Color.rgb(55, 42, 18))
+        textButton.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFFFFD76A.toInt(), 0xFFFFC247.toInt())
+        ).apply {
+            cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), 0xFFFFE7A0.toInt())
+        }
         textButton.setOnClickListener {
             showTextEditor()
         }
@@ -478,13 +496,9 @@ class MainActivity : ComponentActivity() {
                 strokeJoin = Paint.Join.ROUND
             }
 
-            paint.style = Paint.Style.STROKE
-            paint.color = strokeColor
-            canvas.drawText(previewText, cx, cy, paint)
-
-            paint.style = Paint.Style.FILL
-            paint.color = fillColor
-            canvas.drawText(previewText, cx, cy, paint)
+            OverlayTextRenderer.draw(
+                canvas, previewText, cx, cy, paint, fillColor, strokeColor
+            )
             canvas.restoreToCount(save)
         }
     }
@@ -518,6 +532,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(16), dp(16), dp(16), dp(18))
             setBackgroundColor(Color.rgb(35, 15, 75))
         }
+        val scroll = PreviewScrollView(this)
 
         val title = TextView(this).apply {
             text = "✦ ตัวอย่างข้อความบนคลิป ✦"
@@ -643,6 +658,17 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(instruction)
 
+        val lockScrollButton = makeButton("🔒 ล็อกหน้าจอไม่ให้เลื่อน")
+        lockScrollButton.setOnClickListener {
+            previewScrollLocked = !previewScrollLocked
+            lockScrollButton.text = if (previewScrollLocked) {
+                "🔒 ล็อกหน้าจอแล้ว • แตะเพื่อปลดล็อก"
+            } else {
+                "🔓 ปลดล็อกหน้าจอ • เลื่อนหน้าได้"
+            }
+        }
+        root.addView(lockScrollButton)
+
         val strokeLabel = TextView(this).apply {
             text = "ความหนาเส้นขอบ: ${textStrokeWidth.toInt()}"
             textSize = 14f
@@ -703,6 +729,14 @@ class MainActivity : ComponentActivity() {
         fontSpinner.setSelection(savedFontPosition.coerceIn(0, fontNames.lastIndex))
         root.addView(fontSpinner)
 
+        val randomFontButton = makeButton("🎲 สุ่มฟอนต์")
+        randomFontButton.setOnClickListener {
+            if (fontNames.isNotEmpty()) {
+                fontSpinner.setSelection(fontNames.indices.random())
+            }
+        }
+        root.addView(randomFontButton)
+
         val importFontButton = makeButton("นำเข้าฟอนต์ .TTF / .OTF")
         importFontButton.setOnClickListener {
             pickCustomFont.launch(arrayOf("*/*"))
@@ -726,6 +760,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         root.addView(deleteFontButton)
+
+        val randomColorButton = makeButton("🎨 สุ่มสีข้อความและสีขอบ")
+        randomColorButton.setOnClickListener {
+            val previewPair = VideoBatchProcessor.randomTextColors()
+            if (assignments.isNotEmpty()) {
+                assignments = assignments.map { clip ->
+                    val pair = VideoBatchProcessor.randomTextColors()
+                    clip.copy(textFillColor = pair.first, textStrokeColor = pair.second)
+                }
+            }
+            overlay.fillColor = if (assignments.isNotEmpty()) assignments.first().textFillColor else previewPair.first
+            overlay.strokeColor = if (assignments.isNotEmpty()) assignments.first().textStrokeColor else previewPair.second
+            overlay.invalidate()
+        }
+        root.addView(randomColorButton)
 
         val saveButton = makeButton("บันทึกตำแหน่งและรูปแบบ")
         saveButton.setOnClickListener {
@@ -752,7 +801,6 @@ class MainActivity : ComponentActivity() {
             ).apply { topMargin = dp(8) }
         )
 
-        val scroll = ScrollView(this)
         scroll.addView(root)
         setContentView(scroll)
     }
@@ -816,7 +864,9 @@ class MainActivity : ComponentActivity() {
         val button = Button(this)
         button.text = text
         button.textSize = 15f
-        button.setTextColor(Color.WHITE)
+        val isMediaButton = text.contains("วิดีโอ") || text.contains("เสียง") ||
+            text.contains("PNG") || text.contains("สินค้า")
+        button.setTextColor(if (isMediaButton) Color.WHITE else Color.rgb(48, 48, 58))
         button.isAllCaps = false
 
         val background = GradientDrawable(
@@ -826,7 +876,11 @@ class MainActivity : ComponentActivity() {
             text.contains("เสียง") -> intArrayOf(Color.rgb(220, 35, 125), Color.rgb(245, 105, 175))
             text.contains("PNG") -> intArrayOf(Color.rgb(20, 105, 185), Color.rgb(65, 185, 240))
             text.contains("สินค้า") -> intArrayOf(Color.rgb(20, 125, 75), Color.rgb(65, 190, 115))
-            else -> intArrayOf(pink, purple)
+            text.contains("สุ่ม") -> intArrayOf(0xFFC8F7D2.toInt(), 0xFFA9EBC0.toInt())
+            text.contains("ล็อก") || text.contains("ปลดล็อก") || text.contains("นำเข้าฟอนต์") ->
+                intArrayOf(0xFFBFE8FF.toInt(), 0xFFA5DDF7.toInt())
+            text.contains("ลบฟอนต์") -> intArrayOf(0xFFFFD2B8.toInt(), 0xFFFFB98F.toInt())
+            else -> intArrayOf(0xFFFFD9C7.toInt(), 0xFFFFC5A8.toInt())
         }
         )
         background.cornerRadius = dp(14).toFloat()

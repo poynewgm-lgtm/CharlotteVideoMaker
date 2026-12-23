@@ -21,6 +21,24 @@ object VideoBatchProcessor {
         val textStrokeColor: Int = android.graphics.Color.BLACK
     )
 
+    fun randomTextColors(): Pair<Int, Int> {
+        val pairs = listOf(
+            android.graphics.Color.BLACK to android.graphics.Color.WHITE,
+            android.graphics.Color.WHITE to android.graphics.Color.BLACK,
+            0xFFFFD6E7.toInt() to 0xFF176B45.toInt(),
+            0xFF176B45.toInt() to 0xFFFFD6E7.toInt(),
+            0xFFFFE680.toInt() to 0xFF59318F.toInt(),
+            0xFF59318F.toInt() to 0xFFFFE680.toInt(),
+            0xFF9EDCFF.toInt() to 0xFFB84A16.toInt(),
+            0xFFB84A16.toInt() to 0xFF9EDCFF.toInt(),
+            0xFFFFB58A.toInt() to 0xFF263B8C.toInt(),
+            0xFF263B8C.toInt() to 0xFFFFB58A.toInt(),
+            0xFFC8F7D2.toInt() to 0xFF713B9B.toInt(),
+            0xFF713B9B.toInt() to 0xFFC8F7D2.toInt()
+        )
+        return pairs.random()
+    }
+
     fun createAssignments(
         videos: List<Uri>,
         voices: List<Uri>,
@@ -46,25 +64,15 @@ object VideoBatchProcessor {
         val cleanTexts = textLines.map { it.trim() }.filter { it.isNotEmpty() }
 
         return videos.mapIndexed { index, video ->
+            val textColors = randomTextColors()
             ClipAssignment(
                 video = video,
                 voice = voices.randomOrNull(),
                 png = pngs.shuffled().getOrNull(index),
                 product = products.getOrNull(index),
                 overlayText = cleanTexts.randomOrNull(),
-                textFillColor = listOf(
-                    android.graphics.Color.WHITE,
-                    android.graphics.Color.YELLOW,
-                    android.graphics.Color.CYAN,
-                    android.graphics.Color.MAGENTA,
-                    android.graphics.Color.GREEN,
-                    0xFFFFA07A.toInt()
-                ).random(),
-                textStrokeColor = listOf(
-                    android.graphics.Color.BLACK,
-                    android.graphics.Color.WHITE,
-                    0xFF202020.toInt()
-                ).random()
+                textFillColor = textColors.first,
+                textStrokeColor = textColors.second
             )
         }
     }
