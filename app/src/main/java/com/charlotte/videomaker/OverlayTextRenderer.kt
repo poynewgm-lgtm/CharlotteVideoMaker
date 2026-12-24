@@ -3,6 +3,10 @@ package com.charlotte.videomaker
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
 
 object OverlayTextRenderer {
     private data class Run(val text: String, val emoji: Boolean)
@@ -143,75 +147,156 @@ object OverlayTextRenderer {
                 continue
             }
 
-            // เงาตกกระทบ
+            // เงาตกกระทบแบบนุ่ม
             if (shadow > 0f) {
                 val shadowPaint = Paint(basePaint).apply {
                     style = Paint.Style.FILL
                     color = android.graphics.Color.BLACK
-                    alpha = (shadow * 150f).toInt().coerceIn(0, 150)
+                    alpha = (shadow * 175f).toInt().coerceIn(0, 175)
                     shader = null
                 }
                 canvas.drawText(
                     run.text,
-                    x + depth * 0.35f + 1f,
-                    baselineY + depth * 0.55f + 1f,
+                    x + depth * 0.48f + 1.5f,
+                    baselineY + depth * 0.72f + 2f,
                     shadowPaint
                 )
             }
 
-            // ชั้นความลึกด้านหลังตัวอักษร
+            // เนื้อเจลลี่ด้านข้าง: ซ้อนหลายชั้นเพื่อให้เห็นความหนาจริง
             if (depth > 0f) {
-                val layers = kotlin.math.ceil(depth.toDouble()).toInt().coerceIn(1, 10)
-                val depthPaint = Paint(basePaint).apply {
-                    style = Paint.Style.FILL
-                    color = darker(fillColor, 0.48f)
-                    shader = null
-                }
+                val layers = (depth * 2.2f).toInt().coerceIn(2, 22)
                 for (layer in layers downTo 1) {
                     val fraction = layer.toFloat() / layers
+                    val depthPaint = Paint(basePaint).apply {
+                        style = Paint.Style.FILL
+                        color = darker(fillColor, 0.34f + 0.20f * (1f - fraction))
+                        shader = null
+                    }
                     canvas.drawText(
                         run.text,
-                        x + depth * 0.38f * fraction,
-                        baselineY + depth * 0.62f * fraction,
+                        x + depth * 0.72f * fraction,
+                        baselineY + depth * 0.88f * fraction,
                         depthPaint
                     )
                 }
             }
 
-            // เส้นขอบข้อความปกติเท่านั้น
+            // สีเนื้อหลักแบบลูกกวาดเคลือบเงา
+            val brightAlpha = (shine * highlight * 225f).toInt().coerceIn(0, 225)
+            val fillPaint = Paint(basePaint).apply {
+                style = Paint.Style.FILL
+                color = fillColor
+                shader = if (shine > 0f || highlight > 0f) android.graphics.LinearGradient(
+                    0f,
+                    baselineY - basePaint.textSize * 0.95f,
+                    0f,
+                    baselineY + basePaint.textSize * 0.08f,
+                    intArrayOf(
+                        android.graphics.Color.argb(brightAlpha, 255, 255, 255),
+                        fillColor,
+                        darker(fillColor, 0.82f),
+                        darker(fillColor, 0.58f)
+                    ),
+                    floatArrayOf(0f, 0.22f, 0.72f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                ) else null
+            }
+            // ขอบนอกอยู่ด้านหลังเนื้อสี เพื่อให้ตัวอักษรดูหนาและนูน
             val strokePaint = Paint(basePaint).apply {
                 style = Paint.Style.STROKE
                 color = strokeColor
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+                strokeWidth = sourcePaint.strokeWidth
                 shader = null
             }
             canvas.drawText(run.text, x, baselineY, strokePaint)
 
-            // สีหลักคงสีที่สุ่มได้ พร้อมไล่เฉดเงาและประกายเงาด้านบน
-            val fillPaint = Paint(basePaint).apply {
-                style = Paint.Style.FILL
-                color = fillColor
-                shader = if (shine > 0f || highlight > 0f) {
-                    val brightAlpha = (shine * highlight * 190f).toInt()
-                        .coerceIn(0, 190)
-                    val bottom = darker(fillColor, 1f - 0.18f * shine)
-                    android.graphics.LinearGradient(
-                        0f,
-                        baselineY - basePaint.textSize,
-                        0f,
-                        baselineY,
-                        intArrayOf(
-                            android.graphics.Color.argb(brightAlpha, 255, 255, 255),
-                            fillColor,
-                            bottom
-                        ),
-                        floatArrayOf(0f, 0.42f, 1f),
-                        android.graphics.Shader.TileMode.CLAMP
-                    )
-                } else null
-            }
+            // เนื้อเจลลี่วาดทับด้านในของขอบ
             canvas.drawText(run.text, x, baselineY, fillPaint)
-            fillPaint.shader = null
 
+            // จำกัดแสงสะท้อนให้อยู่ภายในรูปทรงตัวอักษร
+            if (shine > 0f || highlight > 0f) {
+                val glyphPath = Path()
+                fillPaint.getTextPath(run.text, 0, run.text.length, x, baselineY, glyphPath)
+                canvas.save()
+                canvas.clipPath(glyphPath)
+
+                // แถบสะท้อนแสงหลักแบบผิวลิปกลอส
+                val glossAlpha = (shine * highlight * 205f).toInt().coerceIn(0, 205)
+                val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    shader = android.graphics.LinearGradient(
+                        0f,
+                        baselineY - basePaint.textSize * 0.92f,
+                        0f,
+                        baselineY - basePaint.textSize * 0.42f,
+                        intArrayOf(
+                            android.graphics.Color.argb(glossAlpha, 255, 255, 255),
+                            android.graphics.Color.argb((glossAlpha * 0.48f).toInt(), 255, 255, 255),
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        floatArrayOf(0f, 0.48f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                val band = RectF(
+                    x + width * 0.08f,
+                    baselineY - basePaint.textSize * 0.91f,
+                    x + width * 0.88f,
+                    baselineY - basePaint.textSize * 0.48f
+                )
+                canvas.drawRoundRect(
+                    band,
+                    basePaint.textSize * 0.20f,
+                    basePaint.textSize * 0.20f,
+                    glossPaint
+                )
+
+                // จุดสะท้อนแสงโค้งมนเหมือนผิวเจล
+                val spotAlpha = (shine * highlight * 175f).toInt().coerceIn(0, 175)
+                val spotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        x + width * 0.30f,
+                        baselineY - basePaint.textSize * 0.69f,
+                        (width * 0.30f).coerceAtLeast(1f),
+                        intArrayOf(
+                            android.graphics.Color.argb(spotAlpha, 255, 255, 255),
+                            android.graphics.Color.argb((spotAlpha * 0.30f).toInt(), 255, 255, 255),
+                            android.graphics.Color.TRANSPARENT
+                        ),
+                        null,
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawOval(
+                    RectF(
+                        x + width * 0.08f,
+                        baselineY - basePaint.textSize * 0.84f,
+                        x + width * 0.66f,
+                        baselineY - basePaint.textSize * 0.54f
+                    ),
+                    spotPaint
+                )
+
+                // เส้นสะท้อนแสงเล็กด้านบน เพิ่มความรู้สึกเหมือนเคลือบเรซิน
+                val edgePaint = Paint(basePaint).apply {
+                    style = Paint.Style.FILL
+                    color = android.graphics.Color.argb(
+                        (highlight * 105f).toInt().coerceIn(0, 105),
+                        255, 255, 255
+                    )
+                    shader = null
+                }
+                canvas.drawText(
+                    run.text,
+                    x,
+                    baselineY - basePaint.textSize * 0.018f,
+                    edgePaint
+                )
+                canvas.restore()
+            }
             x += width
         }
     }

@@ -96,7 +96,7 @@ object VideoBatchProcessor {
                 if (fillIsLight == strokeIsLight) return@forEach
 
                 // ป้องกันสีที่อยู่ในโทนใกล้กัน
-                if (textColorHueDistance(fill, stroke) < 55f) return@forEach
+                if (textColorHueDistance(fill, stroke) < 18f) return@forEach
 
                 candidates.add(fill to stroke)
             }
@@ -106,13 +106,29 @@ object VideoBatchProcessor {
             "ไม่พบคู่สีที่ตรงตามเงื่อนไข"
         }
 
-        fun pairKey(pair: Pair<Int, Int>): String {
-            val values = listOf(pair.first, pair.second).sorted()
-            return "${values[0]}:${values[1]}"
-        }
+        // เก็บลำดับสีพื้น:สีขอบ เพื่อกระจายสีขอบไม่ให้เขียวซ้ำบ่อย
+        fun pairKey(pair: Pair<Int, Int>): String =
+            "${pair.first}:${pair.second}"
 
-        val unused = candidates.filter { pairKey(it) !in usedPairs }
-        val chosen = (unused.ifEmpty { candidates }).random()
+        val previous = usedPairs.mapNotNull {
+            val parts = it.split(":")
+            if (parts.size == 2) {
+                parts[0].toIntOrNull() to parts[1].toIntOrNull()
+            } else null
+        }
+        val usedFills = previous.mapNotNull { it.first }.toSet()
+        val usedStrokes = previous.mapNotNull { it.second }.toSet()
+        val unusedPairs = candidates.filter { pairKey(it) !in usedPairs }
+
+        // ให้ความสำคัญกับสีขอบที่ยังไม่เคยใช้ก่อน
+        val freshStroke = unusedPairs.filter { it.second !in usedStrokes }
+        val freshFill = unusedPairs.filter { it.first !in usedFills }
+        val pool = freshStroke.ifEmpty {
+            freshFill.ifEmpty {
+                unusedPairs.ifEmpty { candidates }
+            }
+        }
+        val chosen = pool.random()
         usedPairs.add(pairKey(chosen))
         return chosen
     }
