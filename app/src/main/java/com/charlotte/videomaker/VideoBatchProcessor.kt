@@ -49,6 +49,67 @@ object VideoBatchProcessor {
         return pairs.random()
     }
 
+    fun randomTextColors(
+        category: String,
+        outlineMode: String,
+        usedPairs: MutableSet<String>
+    ): Pair<Int, Int> {
+        val primary = listOf("#E53935", "#FFD600", "#1565C0")
+        val pastel = listOf(
+            "#FFD6E7", "#C8F7D2", "#BFE8FF", "#E6CCFF",
+            "#FFE0B2", "#FFF3A6", "#B2F0E8", "#F7C6FF",
+            "#D7E3FC", "#FFD1C1", "#E2F0CB", "#FADADD"
+        )
+        val main = listOf(
+            "#F44336", "#FF9800", "#FFEB3B", "#4CAF50",
+            "#2196F3", "#3F51B5", "#9C27B0", "#E91E63",
+            "#00BCD4", "#8BC34A", "#673AB7", "#FF5722"
+        )
+        val secondary = listOf("#FF9800", "#4CAF50", "#9C27B0")
+        val all = (primary + pastel + main + secondary + listOf("#000000", "#FFFFFF")).distinct()
+        val fills = when (category) {
+            "primary" -> primary
+            "pastel" -> pastel
+            "main" -> main
+            "secondary" -> secondary
+            else -> all
+        }.map { android.graphics.Color.parseColor(it) }
+
+        fun luminance(color: Int): Double {
+            fun channel(value: Int): Double {
+                val c = value / 255.0
+                return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(android.graphics.Color.red(color)) +
+                0.7152 * channel(android.graphics.Color.green(color)) +
+                0.0722 * channel(android.graphics.Color.blue(color))
+        }
+
+        val black = android.graphics.Color.BLACK
+        val white = android.graphics.Color.WHITE
+        val palette = all.map { android.graphics.Color.parseColor(it) }
+        val candidates = mutableListOf<Pair<Int, Int>>()
+        fills.forEach { fill ->
+            val outlines = if (outlineMode == "bw") {
+                listOf(black, white).sortedByDescending {
+                    kotlin.math.abs(luminance(fill) - luminance(it))
+                }.take(1)
+            } else {
+                palette.filter {
+                    it != fill && kotlin.math.abs(luminance(fill) - luminance(it)) >= 0.28
+                }
+            }
+            outlines.forEach { stroke -> candidates.add(fill to stroke) }
+        }
+
+        val available = candidates.filter { (fill, stroke) ->
+            "${fill}:${stroke}" !in usedPairs
+        }
+        val chosen = (available.ifEmpty { candidates }).random()
+        usedPairs.add("${chosen.first}:${chosen.second}")
+        return chosen
+    }
+
     fun createAssignments(
         videos: List<Uri>,
         voices: List<Uri>,

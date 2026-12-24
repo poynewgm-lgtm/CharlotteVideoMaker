@@ -405,7 +405,7 @@ class MainActivity : ComponentActivity() {
         val hint = TextView(this)
         hint.text = "พิมพ์ข้อความแยกบรรทัดละ 1 ชุด ระบบจะสุ่มเลือก 1 บรรทัดต่อคลิป"
         hint.textSize = 14f
-        hint.setTextColor(Color.WHITE)
+        hint.setTextColor(Color.rgb(23, 23, 23))
         hint.setPadding(0, dp(10), 0, dp(14))
         content.addView(hint)
 
@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
             text = "ข้อความชุดที่ 2 (สุ่มแยกจากข้อความชุดแรก)"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Color.rgb(23, 23, 23))
             setPadding(0, dp(14), 0, dp(8))
         }
         content.addView(secondHint)
@@ -906,12 +906,94 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(deleteFontButton)
 
+        var selectedColorCategory = "all"
+        var selectedOutlineMode = "all"
+        val categoryOptions = listOf(
+            "primary" to "แม่สี",
+            "pastel" to "สีพาสเทล",
+            "main" to "สีหลัก",
+            "secondary" to "สีรอง",
+            "all" to "สุ่มทุกหมวด"
+        )
+        lateinit var categoryButtons: List<Button>
+        categoryButtons = categoryOptions.map { option ->
+            makeButton(option.second).apply {
+                setOnClickListener {
+                    selectedColorCategory = option.first
+                    categoryButtons.forEachIndexed { index, button ->
+                        button.text = (if (categoryOptions[index].first == selectedColorCategory) "✓ " else "") +
+                            categoryOptions[index].second
+                    }
+                }
+            }
+        }
+        categoryButtons.forEachIndexed { index, button ->
+            root.addView(button)
+            val swatchColors = when (categoryOptions[index].first) {
+                "primary" -> listOf("#E53935", "#FFD600", "#1565C0")
+                "pastel" -> listOf("#FFD6E7", "#C8F7D2", "#BFE8FF", "#E6CCFF", "#FFE0B2", "#FADADD")
+                "main" -> listOf("#F44336", "#FF9800", "#FFEB3B", "#4CAF50", "#2196F3", "#9C27B0")
+                "secondary" -> listOf("#FF9800", "#4CAF50", "#9C27B0")
+                else -> listOf("#E53935", "#FF9800", "#FFD600", "#4CAF50", "#2196F3", "#9C27B0", "#FFD6E7")
+            }
+            val swatchRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(18), 0, dp(18), dp(8))
+            }
+            swatchColors.forEach { colorCode ->
+                val swatch = View(this).apply {
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor(colorCode))
+                        cornerRadius = dp(5).toFloat()
+                        setStroke(dp(1), Color.WHITE)
+                    }
+                }
+                swatchRow.addView(
+                    swatch,
+                    LinearLayout.LayoutParams(0, dp(12), 1f).apply {
+                        setMargins(dp(2), 0, dp(2), 0)
+                    }
+                )
+            }
+            root.addView(swatchRow)
+        }
+
+        val outlineLabel = TextView(this).apply {
+            text = "รูปแบบสีเส้นขอบ"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }
+        root.addView(outlineLabel)
+
+        val outlineAllButton = makeButton("🌈 ขอบสุ่มทุกสี")
+        val outlineBwButton = makeButton("⚫⚪ ขอบขาว–ดำ")
+        fun updateOutlineButtons() {
+            outlineAllButton.text = if (selectedOutlineMode == "all") "✓ 🌈 ขอบสุ่มทุกสี" else "🌈 ขอบสุ่มทุกสี"
+            outlineBwButton.text = if (selectedOutlineMode == "bw") "✓ ⚫⚪ ขอบขาว–ดำ" else "⚫⚪ ขอบขาว–ดำ"
+        }
+        outlineAllButton.setOnClickListener {
+            selectedOutlineMode = "all"
+            updateOutlineButtons()
+        }
+        outlineBwButton.setOnClickListener {
+            selectedOutlineMode = "bw"
+            updateOutlineButtons()
+        }
+        root.addView(outlineAllButton)
+        root.addView(outlineBwButton)
+
         val randomColorButton = makeButton("🎨 สุ่มสีข้อความและสีขอบ")
         randomColorButton.setOnClickListener {
+            val usedPairs = mutableSetOf<String>()
+            fun nextColors() = VideoBatchProcessor.randomTextColors(
+                selectedColorCategory, selectedOutlineMode, usedPairs
+            )
+
             if (assignments.isNotEmpty()) {
                 assignments = assignments.map { clip ->
-                    val first = VideoBatchProcessor.randomTextColors()
-                    val second = VideoBatchProcessor.randomTextColors()
+                    val first = nextColors()
+                    val second = nextColors()
                     clip.copy(
                         textFillColor = first.first,
                         textStrokeColor = first.second,
@@ -926,8 +1008,8 @@ class MainActivity : ComponentActivity() {
                     overlay.secondStrokeColor = firstClip.secondTextStrokeColor
                 }
             } else {
-                val first = VideoBatchProcessor.randomTextColors()
-                val second = VideoBatchProcessor.randomTextColors()
+                val first = nextColors()
+                val second = nextColors()
                 overlay.fillColor = first.first
                 overlay.strokeColor = first.second
                 overlay.secondFillColor = second.first
