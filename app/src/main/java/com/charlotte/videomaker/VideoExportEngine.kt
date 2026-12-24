@@ -251,7 +251,9 @@ class VideoExportEngine(private val context: Context) {
                         val save = canvas.save()
                         canvas.rotate(rotation, x, y)
                         OverlayTextRenderer.draw(
-                            canvas, text, x, y, paint, fillColor, outlineColor
+                            canvas, text, x, y, paint, fillColor, outlineColor,
+                            clip.glossyDepth, clip.glossyShine,
+                            clip.glossyHighlight, clip.glossyShadow
                         )
                         canvas.restoreToCount(save)
                     }

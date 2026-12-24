@@ -28,86 +28,97 @@ object VideoBatchProcessor {
         val textFontIndex: Int = 0,
         val textFontFileName: String? = null,
         val textFillColor: Int = android.graphics.Color.WHITE,
-        val textStrokeColor: Int = android.graphics.Color.BLACK
+        val textStrokeColor: Int = android.graphics.Color.BLACK,
+        val glossyDepth: Float = 5f,
+        val glossyShine: Float = 0.75f,
+        val glossyHighlight: Float = 0.7f,
+        val glossyShadow: Float = 0.45f
     )
 
-    fun randomTextColors(): Pair<Int, Int> {
-        val pairs = listOf(
-            android.graphics.Color.BLACK to android.graphics.Color.WHITE,
-            android.graphics.Color.WHITE to android.graphics.Color.BLACK,
-            0xFFFFD6E7.toInt() to 0xFF176B45.toInt(),
-            0xFF176B45.toInt() to 0xFFFFD6E7.toInt(),
-            0xFFFFE680.toInt() to 0xFF59318F.toInt(),
-            0xFF59318F.toInt() to 0xFFFFE680.toInt(),
-            0xFF9EDCFF.toInt() to 0xFFB84A16.toInt(),
-            0xFFB84A16.toInt() to 0xFF9EDCFF.toInt(),
-            0xFFFFB58A.toInt() to 0xFF263B8C.toInt(),
-            0xFF263B8C.toInt() to 0xFFFFB58A.toInt(),
-            0xFFC8F7D2.toInt() to 0xFF713B9B.toInt(),
-            0xFF713B9B.toInt() to 0xFFC8F7D2.toInt()
-        )
-        return pairs.random()
+    private val textColorPalette = listOf(
+        "#000000", "#FFFFFF", "#4169E1",
+        "#0000FF", "#1E90FF", "#00BFFF", "#87CEEB",
+        "#87CEFA", "#4682B4", "#B0C4DE", "#ADD8E6",
+        "#B0E0E6", "#AFEEEE", "#00CED1", "#48D1CC",
+        "#40E0D0", "#00FFFF", "#E0FFFF", "#5F9EA0",
+        "#66CDAA", "#7FFFD4", "#006400", "#556B2F",
+        "#8FBC8F", "#2E8B57", "#3CB371", "#20B2AA",
+        "#98FB98", "#00FF7F", "#7CFC00", "#00FF00",
+        "#7FFF00", "#00FA9A", "#ADFF2F", "#32CD32",
+        "#9ACD32", "#228B22", "#6B8E23", "#BDB76B",
+        "#EEE8AA", "#FAFAD2", "#FFFFE0", "#FFFF00",
+        "#FFD700", "#EEDD82", "#DAA520", "#B8860B",
+        "#BC8F8F", "#CD5C5C", "#8B4513", "#A0522D",
+        "#CD853F", "#DEB887", "#F5F5DC", "#F5DEB3",
+        "#F4A460"
+    ).map { android.graphics.Color.parseColor(it) }
+
+    private fun textColorLuminance(color: Int): Double {
+        fun channel(value: Int): Double {
+            val c = value / 255.0
+            return if (c <= 0.04045) c / 12.92
+            else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(android.graphics.Color.red(color)) +
+            0.7152 * channel(android.graphics.Color.green(color)) +
+            0.0722 * channel(android.graphics.Color.blue(color))
+    }
+
+    private fun textColorHueDistance(first: Int, second: Int): Float {
+        val hsv1 = FloatArray(3)
+        val hsv2 = FloatArray(3)
+        android.graphics.Color.colorToHSV(first, hsv1)
+        android.graphics.Color.colorToHSV(second, hsv2)
+
+        // สีดำและขาวไม่มีเฉดสี จึงไม่ใช้ hue เป็นตัวตัดสิน
+        if (hsv1[1] < 0.18f || hsv2[1] < 0.18f) return 180f
+
+        val difference = kotlin.math.abs(hsv1[0] - hsv2[0])
+        return minOf(difference, 360f - difference)
     }
 
     fun randomTextColors(
-        category: String,
-        outlineMode: String,
-        usedPairs: MutableSet<String>
+        usedPairs: MutableSet<String>,
+        forbiddenColors: Set<Int> = emptySet()
     ): Pair<Int, Int> {
-        val primary = listOf("#E53935", "#FFD600", "#1565C0")
-        val pastel = listOf(
-            "#FFD6E7", "#C8F7D2", "#BFE8FF", "#E6CCFF",
-            "#FFE0B2", "#FFF3A6", "#B2F0E8", "#F7C6FF",
-            "#D7E3FC", "#FFD1C1", "#E2F0CB", "#FADADD"
-        )
-        val main = listOf(
-            "#F44336", "#FF9800", "#FFEB3B", "#4CAF50",
-            "#2196F3", "#3F51B5", "#9C27B0", "#E91E63",
-            "#00BCD4", "#8BC34A", "#673AB7", "#FF5722"
-        )
-        val secondary = listOf("#FF9800", "#4CAF50", "#9C27B0")
-        val all = (primary + pastel + main + secondary + listOf("#000000", "#FFFFFF")).distinct()
-        val fills = when (category) {
-            "primary" -> primary
-            "pastel" -> pastel
-            "main" -> main
-            "secondary" -> secondary
-            else -> all
-        }.map { android.graphics.Color.parseColor(it) }
-
-        fun luminance(color: Int): Double {
-            fun channel(value: Int): Double {
-                val c = value / 255.0
-                return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * channel(android.graphics.Color.red(color)) +
-                0.7152 * channel(android.graphics.Color.green(color)) +
-                0.0722 * channel(android.graphics.Color.blue(color))
-        }
-
-        val black = android.graphics.Color.BLACK
-        val white = android.graphics.Color.WHITE
-        val palette = all.map { android.graphics.Color.parseColor(it) }
         val candidates = mutableListOf<Pair<Int, Int>>()
-        fills.forEach { fill ->
-            val outlines = if (outlineMode == "bw") {
-                listOf(black, white).sortedByDescending {
-                    kotlin.math.abs(luminance(fill) - luminance(it))
-                }.take(1)
-            } else {
-                palette.filter {
-                    it != fill && kotlin.math.abs(luminance(fill) - luminance(it)) >= 0.28
-                }
+
+        textColorPalette.forEach { fill ->
+            if (fill in forbiddenColors) return@forEach
+
+            textColorPalette.forEach { stroke ->
+                if (stroke == fill || stroke in forbiddenColors) return@forEach
+
+                val fillIsLight = textColorLuminance(fill) >= 0.42
+                val strokeIsLight = textColorLuminance(stroke) >= 0.42
+
+                // ต้องเป็นสีสว่างตัดกับสีเข้ม
+                if (fillIsLight == strokeIsLight) return@forEach
+
+                // ป้องกันสีที่อยู่ในโทนใกล้กัน
+                if (textColorHueDistance(fill, stroke) < 55f) return@forEach
+
+                candidates.add(fill to stroke)
             }
-            outlines.forEach { stroke -> candidates.add(fill to stroke) }
         }
 
-        val available = candidates.filter { (fill, stroke) ->
-            "${fill}:${stroke}" !in usedPairs
+        require(candidates.isNotEmpty()) {
+            "ไม่พบคู่สีที่ตรงตามเงื่อนไข"
         }
-        val chosen = (available.ifEmpty { candidates }).random()
-        usedPairs.add("${chosen.first}:${chosen.second}")
+
+        fun pairKey(pair: Pair<Int, Int>): String {
+            val values = listOf(pair.first, pair.second).sorted()
+            return "${values[0]}:${values[1]}"
+        }
+
+        val unused = candidates.filter { pairKey(it) !in usedPairs }
+        val chosen = (unused.ifEmpty { candidates }).random()
+        usedPairs.add(pairKey(chosen))
         return chosen
+    }
+
+    fun randomTextColors(): Pair<Int, Int> {
+        return randomTextColors(mutableSetOf())
     }
 
     fun createAssignments(
@@ -136,9 +147,13 @@ object VideoBatchProcessor {
         val cleanTexts = textLines.map { it.trim() }.filter { it.isNotEmpty() }
         val cleanSecondTexts = secondTextLines.map { it.trim() }.filter { it.isNotEmpty() }
 
+        val usedColorPairs = mutableSetOf<String>()
         return videos.mapIndexed { index, video ->
-            val textColors = randomTextColors()
-            val secondTextColors = randomTextColors()
+            val textColors = randomTextColors(usedColorPairs)
+            val secondTextColors = randomTextColors(
+                usedColorPairs,
+                setOf(textColors.first, textColors.second)
+            )
             ClipAssignment(
                 video = video,
                 voice = voices.randomOrNull(),

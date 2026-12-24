@@ -45,6 +45,19 @@ class MainActivity : ComponentActivity() {
     private var textFontFileName: String? = null
     private var previewReturnView: View? = null
     private var previewScrollLocked = false
+    private var glossyDepth = 5f
+    private var glossyShine = 0.75f
+    private var glossyHighlight = 0.7f
+    private var glossyShadow = 0.45f
+
+    private fun saveGlossySettings() {
+        getSharedPreferences("charlotte_glossy_3d", MODE_PRIVATE).edit()
+            .putFloat("depth", glossyDepth)
+            .putFloat("shine", glossyShine)
+            .putFloat("highlight", glossyHighlight)
+            .putFloat("shadow", glossyShadow)
+            .apply()
+    }
 
     private inner class PreviewScrollView(context: android.content.Context) : ScrollView(context) {
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
@@ -268,6 +281,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadSavedTextDrafts()
+        getSharedPreferences("charlotte_glossy_3d", MODE_PRIVATE).let { prefs ->
+            glossyDepth = prefs.getFloat("depth", 5f).coerceIn(0f, 10f)
+            glossyShine = prefs.getFloat("shine", 0.75f).coerceIn(0f, 1f)
+            glossyHighlight = prefs.getFloat("highlight", 0.7f).coerceIn(0f, 1f)
+            glossyShadow = prefs.getFloat("shadow", 0.45f).coerceIn(0f, 1f)
+        }
         textFontFileName = getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
             .getString("selected_font", null)
         if (textFontFileName != null &&
@@ -389,6 +409,38 @@ class MainActivity : ComponentActivity() {
         updateCounts()
     }
 
+    private fun updateTextSet(setNumber: Int, value: String) {
+        val lines = value.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val key = if (setNumber == 1) "text_set_1" else "text_set_2"
+        getSharedPreferences("charlotte_texts", MODE_PRIVATE)
+            .edit()
+            .putString(key, value)
+            .apply()
+
+        val target = if (setNumber == 1) textLines else secondTextLines
+        target.clear()
+        target.addAll(lines)
+    }
+
+    private fun loadSavedTextDrafts() {
+        val prefs = getSharedPreferences("charlotte_texts", MODE_PRIVATE)
+        textLines.clear()
+        textLines.addAll(
+            prefs.getString("text_set_1", "").orEmpty()
+                .lines().map { it.trim() }.filter { it.isNotEmpty() }
+        )
+        secondTextLines.clear()
+        secondTextLines.addAll(
+            prefs.getString("text_set_2", "").orEmpty()
+                .lines().map { it.trim() }.filter { it.isNotEmpty() }
+        )
+    }
+
+    private fun saveTextDrafts(first: String, second: String) {
+        updateTextSet(1, first)
+        updateTextSet(2, second)
+    }
+
     private fun showTextEditor() {
         val scroll = ScrollView(this)
         val content = LinearLayout(this)
@@ -470,8 +522,33 @@ class MainActivity : ComponentActivity() {
             ).apply { topMargin = dp(8) }
         )
 
+        editor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, start: Int, count: Int, after: Int
+            ) {}
+            override fun onTextChanged(
+                s: CharSequence?, start: Int, before: Int, count: Int
+            ) {
+                updateTextSet(1, s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
+        secondEditor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, start: Int, count: Int, after: Int
+            ) {}
+            override fun onTextChanged(
+                s: CharSequence?, start: Int, before: Int, count: Int
+            ) {
+                updateTextSet(2, s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
         val previewButton = makeButton("ดูตัวอย่างและจัดตำแหน่ง")
         previewButton.setOnClickListener {
+            saveTextDrafts(editor.text.toString(), secondEditor.text.toString())
             val lines = editor.text.toString()
                 .lines()
                 .map { it.trim() }
@@ -495,6 +572,7 @@ class MainActivity : ComponentActivity() {
 
         val saveButton = makeButton("บันทึกข้อความ")
         saveButton.setOnClickListener {
+            saveTextDrafts(editor.text.toString(), secondEditor.text.toString())
             val lines = editor.text.toString()
                 .lines()
                 .map { it.trim() }
@@ -574,7 +652,10 @@ class MainActivity : ComponentActivity() {
                 }
                 val save = canvas.save()
                 canvas.rotate(rotation, cx, cy)
-                OverlayTextRenderer.draw(canvas, text, cx, cy, paint, fill, outline)
+                OverlayTextRenderer.draw(
+                    canvas, text, cx, cy, paint, fill, outline,
+                    glossyDepth, glossyShine, glossyHighlight, glossyShadow
+                )
                 canvas.restoreToCount(save)
             }
 
@@ -785,6 +866,64 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(lockScrollButton)
 
+        val glossyTitle = TextView(this).apply {
+            text = "✦ Glossy Kawaii 3D • ใช้ร่วมกันทั้ง 2 ข้อความ ✦"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(255, 225, 250))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(6))
+        }
+        root.addView(glossyTitle)
+
+        fun addGlossyControl(
+            title: String,
+            initial: Float,
+            initialProgress: Int,
+            convert: (Int) -> Float,
+            changed: (Float) -> Unit
+        ) {
+            val label = TextView(this).apply {
+                text = if (title == "ความลึก") {
+                    "$title: ${"%.1f".format(initial)}"
+                } else {
+                    "$title: $initialProgress%"
+                }
+                textSize = 13f
+                setTextColor(Color.WHITE)
+            }
+            root.addView(label)
+            val bar = SeekBar(this).apply {
+                max = 100
+                progress = initialProgress.coerceIn(0, 100)
+            }
+            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = convert(progress)
+                    changed(value)
+                    label.text = if (title == "ความลึก") {
+                        "$title: ${"%.1f".format(value)}"
+                    } else {
+                        "$title: $progress%"
+                    }
+                    saveGlossySettings()
+                    overlay.invalidate()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+            root.addView(bar)
+        }
+
+        addGlossyControl("ความลึก", glossyDepth, (glossyDepth * 10).toInt(),
+            { it / 10f }) { glossyDepth = it }
+        addGlossyControl("ความเงา", glossyShine, (glossyShine * 100).toInt(),
+            { it / 100f }) { glossyShine = it }
+        addGlossyControl("ไฮไลต์", glossyHighlight, (glossyHighlight * 100).toInt(),
+            { it / 100f }) { glossyHighlight = it }
+        addGlossyControl("เงาตกกระทบ", glossyShadow, (glossyShadow * 100).toInt(),
+            { it / 100f }) { glossyShadow = it }
+
         val strokeLabel = TextView(this).apply {
             text = "ความหนาเส้นขอบ: ${(if (activePreviewText == 0) textStrokeWidth else secondTextStrokeWidth).toInt()}"
             textSize = 14f
@@ -906,94 +1045,17 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(deleteFontButton)
 
-        var selectedColorCategory = "all"
-        var selectedOutlineMode = "all"
-        val categoryOptions = listOf(
-            "primary" to "แม่สี",
-            "pastel" to "สีพาสเทล",
-            "main" to "สีหลัก",
-            "secondary" to "สีรอง",
-            "all" to "สุ่มทุกหมวด"
-        )
-        lateinit var categoryButtons: List<Button>
-        categoryButtons = categoryOptions.map { option ->
-            makeButton(option.second).apply {
-                setOnClickListener {
-                    selectedColorCategory = option.first
-                    categoryButtons.forEachIndexed { index, button ->
-                        button.text = (if (categoryOptions[index].first == selectedColorCategory) "✓ " else "") +
-                            categoryOptions[index].second
-                    }
-                }
-            }
-        }
-        categoryButtons.forEachIndexed { index, button ->
-            root.addView(button)
-            val swatchColors = when (categoryOptions[index].first) {
-                "primary" -> listOf("#E53935", "#FFD600", "#1565C0")
-                "pastel" -> listOf("#FFD6E7", "#C8F7D2", "#BFE8FF", "#E6CCFF", "#FFE0B2", "#FADADD")
-                "main" -> listOf("#F44336", "#FF9800", "#FFEB3B", "#4CAF50", "#2196F3", "#9C27B0")
-                "secondary" -> listOf("#FF9800", "#4CAF50", "#9C27B0")
-                else -> listOf("#E53935", "#FF9800", "#FFD600", "#4CAF50", "#2196F3", "#9C27B0", "#FFD6E7")
-            }
-            val swatchRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                setPadding(dp(18), 0, dp(18), dp(8))
-            }
-            swatchColors.forEach { colorCode ->
-                val swatch = View(this).apply {
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor(colorCode))
-                        cornerRadius = dp(5).toFloat()
-                        setStroke(dp(1), Color.WHITE)
-                    }
-                }
-                swatchRow.addView(
-                    swatch,
-                    LinearLayout.LayoutParams(0, dp(12), 1f).apply {
-                        setMargins(dp(2), 0, dp(2), 0)
-                    }
-                )
-            }
-            root.addView(swatchRow)
-        }
-
-        val outlineLabel = TextView(this).apply {
-            text = "รูปแบบสีเส้นขอบ"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-        }
-        root.addView(outlineLabel)
-
-        val outlineAllButton = makeButton("🌈 ขอบสุ่มทุกสี")
-        val outlineBwButton = makeButton("⚫⚪ ขอบขาว–ดำ")
-        fun updateOutlineButtons() {
-            outlineAllButton.text = if (selectedOutlineMode == "all") "✓ 🌈 ขอบสุ่มทุกสี" else "🌈 ขอบสุ่มทุกสี"
-            outlineBwButton.text = if (selectedOutlineMode == "bw") "✓ ⚫⚪ ขอบขาว–ดำ" else "⚫⚪ ขอบขาว–ดำ"
-        }
-        outlineAllButton.setOnClickListener {
-            selectedOutlineMode = "all"
-            updateOutlineButtons()
-        }
-        outlineBwButton.setOnClickListener {
-            selectedOutlineMode = "bw"
-            updateOutlineButtons()
-        }
-        root.addView(outlineAllButton)
-        root.addView(outlineBwButton)
-
         val randomColorButton = makeButton("🎨 สุ่มสีข้อความและสีขอบ")
         randomColorButton.setOnClickListener {
             val usedPairs = mutableSetOf<String>()
-            fun nextColors() = VideoBatchProcessor.randomTextColors(
-                selectedColorCategory, selectedOutlineMode, usedPairs
-            )
+
+            fun nextColors(forbidden: Set<Int> = emptySet()) =
+                VideoBatchProcessor.randomTextColors(usedPairs, forbidden)
 
             if (assignments.isNotEmpty()) {
                 assignments = assignments.map { clip ->
                     val first = nextColors()
-                    val second = nextColors()
+                    val second = nextColors(setOf(first.first, first.second))
                     clip.copy(
                         textFillColor = first.first,
                         textStrokeColor = first.second,
@@ -1001,6 +1063,7 @@ class MainActivity : ComponentActivity() {
                         secondTextStrokeColor = second.second
                     )
                 }
+
                 assignments.firstOrNull()?.let { firstClip ->
                     overlay.fillColor = firstClip.textFillColor
                     overlay.strokeColor = firstClip.textStrokeColor
@@ -1009,12 +1072,13 @@ class MainActivity : ComponentActivity() {
                 }
             } else {
                 val first = nextColors()
-                val second = nextColors()
+                val second = nextColors(setOf(first.first, first.second))
                 overlay.fillColor = first.first
                 overlay.strokeColor = first.second
                 overlay.secondFillColor = second.first
                 overlay.secondStrokeColor = second.second
             }
+
             overlay.invalidate()
         }
         root.addView(randomColorButton)
@@ -1037,7 +1101,11 @@ class MainActivity : ComponentActivity() {
                         secondTextRotation = secondTextRotation,
                         secondTextStrokeWidth = secondTextStrokeWidth,
                         secondTextFontIndex = secondTextFontIndex,
-                        secondTextFontFileName = secondTextFontFileName
+                        secondTextFontFileName = secondTextFontFileName,
+                        glossyDepth = glossyDepth,
+                        glossyShine = glossyShine,
+                        glossyHighlight = glossyHighlight,
+                        glossyShadow = glossyShadow
                     )
                 }
             }
@@ -1194,7 +1262,11 @@ private fun checkReady() {
                     secondTextRotation = secondTextRotation,
                     secondTextStrokeWidth = secondTextStrokeWidth,
                     secondTextFontIndex = secondTextFontIndex,
-                    secondTextFontFileName = secondTextFontFileName
+                    secondTextFontFileName = secondTextFontFileName,
+                    glossyDepth = glossyDepth,
+                    glossyShine = glossyShine,
+                    glossyHighlight = glossyHighlight,
+                    glossyShadow = glossyShadow
                 )
             }
             refreshReviewScreen()
