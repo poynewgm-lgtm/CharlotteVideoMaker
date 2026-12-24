@@ -867,7 +867,7 @@ class MainActivity : ComponentActivity() {
         root.addView(lockScrollButton)
 
         val glossyTitle = TextView(this).apply {
-            text = "✦ Glossy Kawaii 3D • ใช้ร่วมกันทั้ง 2 ข้อความ ✦"
+            text = "✦ 3D Kawaii Glossy Puffy • ใช้ร่วมกันทั้ง 2 ข้อความ ✦"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(255, 225, 250))
@@ -1045,40 +1045,37 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(deleteFontButton)
 
-        val randomColorButton = makeButton("🎨 สุ่มสีข้อความและสีขอบ")
+        val randomColorButton = makeButton("🎨 สุ่มสีพาสเทล 7 สี • ขอบดำ")
         randomColorButton.setOnClickListener {
             val usedPairs = mutableSetOf<String>()
-
             fun nextColors(forbidden: Set<Int> = emptySet()) =
                 VideoBatchProcessor.randomTextColors(usedPairs, forbidden)
 
             if (assignments.isNotEmpty()) {
                 assignments = assignments.map { clip ->
                     val first = nextColors()
-                    val second = nextColors(setOf(first.first, first.second))
+                    val second = nextColors(setOf(first.first))
                     clip.copy(
                         textFillColor = first.first,
-                        textStrokeColor = first.second,
+                        textStrokeColor = Color.BLACK,
                         secondTextFillColor = second.first,
-                        secondTextStrokeColor = second.second
+                        secondTextStrokeColor = Color.BLACK
                     )
                 }
-
                 assignments.firstOrNull()?.let { firstClip ->
                     overlay.fillColor = firstClip.textFillColor
-                    overlay.strokeColor = firstClip.textStrokeColor
+                    overlay.strokeColor = Color.BLACK
                     overlay.secondFillColor = firstClip.secondTextFillColor
-                    overlay.secondStrokeColor = firstClip.secondTextStrokeColor
+                    overlay.secondStrokeColor = Color.BLACK
                 }
             } else {
                 val first = nextColors()
-                val second = nextColors(setOf(first.first, first.second))
+                val second = nextColors(setOf(first.first))
                 overlay.fillColor = first.first
-                overlay.strokeColor = first.second
+                overlay.strokeColor = Color.BLACK
                 overlay.secondFillColor = second.first
-                overlay.secondStrokeColor = second.second
+                overlay.secondStrokeColor = Color.BLACK
             }
-
             overlay.invalidate()
         }
         root.addView(randomColorButton)

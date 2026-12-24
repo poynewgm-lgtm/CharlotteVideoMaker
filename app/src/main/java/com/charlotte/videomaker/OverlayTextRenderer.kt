@@ -202,24 +202,60 @@ object OverlayTextRenderer {
                     android.graphics.Shader.TileMode.CLAMP
                 ) else null
             }
-            // ขอบนอกอยู่ด้านหลังเนื้อสี เพื่อให้ตัวอักษรดูหนาและนูน
+            // สร้างรูปทรงตัวอักษรจาก Glyph Path เพื่อทำมิติ Puffy
+            val glyphPath = Path()
+            basePaint.getTextPath(run.text, 0, run.text.length, x, baselineY, glyphPath)
+
+            // ชั้น extrusion ด้านข้าง: ซ้อน Path หลายระดับให้เห็นความหนา
+            val extrusion = (depth * 0.9f).coerceIn(1f, 9f)
+            val layers = (extrusion * 2.5f).toInt().coerceIn(3, 22)
+
+            for (layer in layers downTo 1) {
+                val fraction = layer.toFloat() / layers
+                val sidePaint = Paint(basePaint).apply {
+                    style = Paint.Style.FILL
+                    color = darker(fillColor, 0.38f + 0.22f * (1f - fraction))
+                    shader = null
+                    isAntiAlias = true
+                }
+                canvas.save()
+                canvas.translate(
+                    extrusion * fraction,
+                    extrusion * 0.82f * fraction
+                )
+                canvas.drawPath(glyphPath, sidePaint)
+                canvas.restore()
+            }
+
+            // ขอบเนื้อพองมนรอบรูปทรง
+            val puffyPaint = Paint(basePaint).apply {
+                style = Paint.Style.STROKE
+                color = darker(fillColor, 0.72f)
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+                strokeWidth = basePaint.textSize * 0.18f
+                shader = null
+                isAntiAlias = true
+            }
+            canvas.drawPath(glyphPath, puffyPaint)
+
+            // ขอบนอกสีดำเท่านั้น
             val strokePaint = Paint(basePaint).apply {
                 style = Paint.Style.STROKE
-                color = strokeColor
+                color = android.graphics.Color.BLACK
                 strokeJoin = Paint.Join.ROUND
                 strokeCap = Paint.Cap.ROUND
                 strokeWidth = sourcePaint.strokeWidth
                 shader = null
+                isAntiAlias = true
             }
-            canvas.drawText(run.text, x, baselineY, strokePaint)
+            canvas.drawPath(glyphPath, strokePaint)
 
-            // เนื้อเจลลี่วาดทับด้านในของขอบ
-            canvas.drawText(run.text, x, baselineY, fillPaint)
+            // ผิวหน้าตัวอักษรสีพาสเทลแบบเจลลี่
+            canvas.drawPath(glyphPath, fillPaint)
 
             // จำกัดแสงสะท้อนให้อยู่ภายในรูปทรงตัวอักษร
             if (shine > 0f || highlight > 0f) {
-                val glyphPath = Path()
-                fillPaint.getTextPath(run.text, 0, run.text.length, x, baselineY, glyphPath)
                 canvas.save()
                 canvas.clipPath(glyphPath)
 
