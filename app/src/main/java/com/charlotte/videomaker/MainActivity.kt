@@ -446,7 +446,7 @@ class MainActivity : ComponentActivity() {
 
         val secondEditor = EditText(this).apply {
             setText(secondTextLines.joinToString("\n"))
-            hint = "ตัวอย่าง\nโปรวันนี้เท่านั้น ✨\nกดตะกร้าเลย 🛒"
+            this.hint = "ตัวอย่าง\nโปรวันนี้เท่านั้น ✨\nกดตะกร้าเลย 🛒"
             setTextSize(17f)
             setTextColor(Color.DKGRAY)
             setHintTextColor(Color.GRAY)
