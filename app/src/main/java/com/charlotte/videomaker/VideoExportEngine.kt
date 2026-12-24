@@ -107,7 +107,8 @@ class VideoExportEngine(private val context: Context) {
     }
 
     private fun createOverlay(clip: VideoBatchProcessor.ClipAssignment): Bitmap? {
-        if (clip.png == null && clip.product == null && clip.overlayText.isNullOrBlank()) {
+        if (clip.png == null && clip.product == null &&
+            clip.overlayText.isNullOrBlank() && clip.secondOverlayText.isNullOrBlank()) {
             return null
         }
 
@@ -197,17 +198,20 @@ class VideoExportEngine(private val context: Context) {
                     )
                 }
 
-                clip.overlayText?.takeIf { it.isNotBlank() }?.let { text ->
-                    val customFontFile = clip.textFontFileName?.let {
-                        File(File(context.filesDir, "fonts"), it)
-                    }
-                    val font = if (customFontFile != null && customFontFile.isFile) {
-                        try {
-                            Typeface.createFromFile(customFontFile)
-                        } catch (_: Exception) {
-                            Typeface.DEFAULT_BOLD
+                val allTextPresent = !clip.overlayText.isNullOrBlank() ||
+                    !clip.secondOverlayText.isNullOrBlank()
+
+                if (allTextPresent) {
+                    fun resolveFont(index: Int, fileName: String?): Typeface {
+                        val custom = fileName?.let {
+                            File(File(context.filesDir, "fonts"), it)
                         }
-                    } else {
+                        if (custom != null && custom.isFile) {
+                            try {
+                                return Typeface.createFromFile(custom)
+                            } catch (_: Exception) {
+                            }
+                        }
                         val fonts = arrayOf(
                             Typeface.DEFAULT_BOLD,
                             Typeface.SANS_SERIF,
@@ -215,29 +219,60 @@ class VideoExportEngine(private val context: Context) {
                             Typeface.MONOSPACE,
                             Typeface.create("sans-serif-rounded", Typeface.BOLD)
                         )
-                        fonts.getOrElse(clip.textFontIndex) { Typeface.DEFAULT_BOLD }
+                        return fonts.getOrElse(index.coerceIn(0, 4)) {
+                            Typeface.DEFAULT_BOLD
+                        }
                     }
-                    val centerX = clip.textCenterX.coerceIn(0f, 1f) * FRAME_WIDTH
-                    val centerY = clip.textCenterY.coerceIn(0f, 1f) * FRAME_HEIGHT
-                    val textSize = 76f * clip.textScale.coerceIn(0.3f, 3f)
 
-                    val saveCount = canvas.save()
-                    canvas.rotate(clip.textRotation, centerX, centerY)
-
-                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        typeface = font
-                        this.textSize = textSize
-                        textAlign = Paint.Align.CENTER
-                        style = Paint.Style.STROKE
-                        strokeWidth = clip.textStrokeWidth.coerceIn(2f, 40f)
-                        strokeJoin = Paint.Join.ROUND
-                        color = clip.textStrokeColor
+                    fun drawText(
+                        text: String?,
+                        centerX: Float,
+                        centerY: Float,
+                        scale: Float,
+                        rotation: Float,
+                        strokeWidth: Float,
+                        fontIndex: Int,
+                        fontFileName: String?,
+                        fillColor: Int,
+                        outlineColor: Int
+                    ) {
+                        if (text.isNullOrBlank()) return
+                        val x = centerX.coerceIn(0f, 1f) * FRAME_WIDTH
+                        val y = centerY.coerceIn(0f, 1f) * FRAME_HEIGHT
+                        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            typeface = resolveFont(fontIndex, fontFileName)
+                            textSize = 76f * scale.coerceIn(0.3f, 3f)
+                            textAlign = Paint.Align.CENTER
+                            style = Paint.Style.STROKE
+                            this.strokeWidth = strokeWidth.coerceIn(2f, 40f)
+                            strokeJoin = Paint.Join.ROUND
+                            color = outlineColor
+                        }
+                        val save = canvas.save()
+                        canvas.rotate(rotation, x, y)
+                        OverlayTextRenderer.draw(
+                            canvas, text, x, y, paint, fillColor, outlineColor
+                        )
+                        canvas.restoreToCount(save)
                     }
-                    OverlayTextRenderer.draw(
-                        canvas, text, centerX, centerY, textPaint,
+
+                    drawText(
+                        clip.overlayText,
+                        clip.textCenterX, clip.textCenterY,
+                        clip.textScale, clip.textRotation,
+                        clip.textStrokeWidth, clip.textFontIndex,
+                        clip.textFontFileName,
                         clip.textFillColor, clip.textStrokeColor
                     )
-                    canvas.restoreToCount(saveCount)
+
+                    drawText(
+                        clip.secondOverlayText,
+                        clip.secondTextCenterX, clip.secondTextCenterY,
+                        clip.secondTextScale, clip.secondTextRotation,
+                        clip.secondTextStrokeWidth, clip.secondTextFontIndex,
+                        clip.secondTextFontFileName,
+                        clip.secondTextFillColor, clip.secondTextStrokeColor
+                    )
                 }
 
                   return result
@@ -322,7 +357,7 @@ class VideoExportEngine(private val context: Context) {
 
             val clip15Seconds = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(0)
-                .setEndPositionMs(15_000)
+                .setEndPositionMs(8_000)
                 .build()
 
             val videoMediaItem = MediaItem.Builder()

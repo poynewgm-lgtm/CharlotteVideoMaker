@@ -10,6 +10,16 @@ object VideoBatchProcessor {
         val png: Uri?,
         val product: Uri?,
         val overlayText: String? = null,
+        val secondOverlayText: String? = null,
+        val secondTextCenterX: Float = 0.5f,
+        val secondTextCenterY: Float = 0.52f,
+        val secondTextScale: Float = 1f,
+        val secondTextRotation: Float = 0f,
+        val secondTextStrokeWidth: Float = 14f,
+        val secondTextFontIndex: Int = 0,
+        val secondTextFontFileName: String? = null,
+        val secondTextFillColor: Int = android.graphics.Color.WHITE,
+        val secondTextStrokeColor: Int = android.graphics.Color.BLACK,
         val textCenterX: Float = 0.5f,
         val textCenterY: Float = 0.72f,
         val textScale: Float = 1f,
@@ -44,7 +54,8 @@ object VideoBatchProcessor {
         voices: List<Uri>,
         pngs: List<Uri>,
         products: List<Uri>,
-        textLines: List<String> = emptyList()
+        textLines: List<String> = emptyList(),
+        secondTextLines: List<String> = emptyList()
     ): List<ClipAssignment> {
 
         val count = videos.size
@@ -62,17 +73,22 @@ object VideoBatchProcessor {
         }
 
         val cleanTexts = textLines.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanSecondTexts = secondTextLines.map { it.trim() }.filter { it.isNotEmpty() }
 
         return videos.mapIndexed { index, video ->
             val textColors = randomTextColors()
+            val secondTextColors = randomTextColors()
             ClipAssignment(
                 video = video,
                 voice = voices.randomOrNull(),
                 png = pngs.shuffled().getOrNull(index),
                 product = products.getOrNull(index),
                 overlayText = cleanTexts.randomOrNull(),
+                secondOverlayText = cleanSecondTexts.randomOrNull(),
                 textFillColor = textColors.first,
-                textStrokeColor = textColors.second
+                textStrokeColor = textColors.second,
+                secondTextFillColor = secondTextColors.first,
+                secondTextStrokeColor = secondTextColors.second
             )
         }
     }

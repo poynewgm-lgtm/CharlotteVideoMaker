@@ -25,6 +25,17 @@ class MainActivity : ComponentActivity() {
     private val pngs = mutableListOf<Uri>()
     private val products = mutableListOf<Uri>()
     private val textLines = mutableListOf<String>()
+    private val secondTextLines = mutableListOf<String>()
+    private var secondTextCenterX = 0.5f
+    private var secondTextCenterY = 0.52f
+    private var secondTextScale = 1f
+    private var secondTextRotation = 0f
+    private var secondTextStrokeWidth = 14f
+    private var secondTextFontIndex = 0
+    private var secondTextFontFileName: String? = null
+    private var secondTextFillColor = Color.WHITE
+    private var secondTextStrokeColor = Color.BLACK
+    private var activePreviewText = 0
     private var textCenterX = 0.5f
     private var textCenterY = 0.72f
     private var textScale = 1f
@@ -174,10 +185,15 @@ class MainActivity : ComponentActivity() {
                 try {
                     grantRead(uri)
                     val file = importCustomFont(uri)
-                    textFontFileName = file.name
-                    textFontIndex = 0
-                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
-                        .edit().putString("selected_font", file.name).apply()
+                    if (activePreviewText == 0) {
+                        textFontFileName = file.name
+                        textFontIndex = 0
+                        getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+                            .edit().putString("selected_font", file.name).apply()
+                    } else {
+                        secondTextFontFileName = file.name
+                        secondTextFontIndex = 0
+                    }
                     showTextPreview(previewReturnView ?: homeView)
                     Toast.makeText(this, "นำเข้าฟอนต์ ${file.nameWithoutExtension} แล้ว", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
@@ -230,8 +246,8 @@ class MainActivity : ComponentActivity() {
         return target
     }
 
-    private fun selectedTextTypeface(): Typeface {
-        val custom = textFontFileName?.let { File(File(filesDir, "fonts"), it) }
+    private fun selectedTextTypeface(index: Int, fileName: String?): Typeface {
+        val custom = fileName?.let { File(File(filesDir, "fonts"), it) }
         if (custom != null && custom.isFile) {
             try {
                 return Typeface.createFromFile(custom)
@@ -245,7 +261,9 @@ class MainActivity : ComponentActivity() {
             Typeface.MONOSPACE,
             Typeface.create("sans-serif-rounded", Typeface.BOLD)
         )
-        return builtIns.getOrElse(textFontIndex.coerceIn(0, 4)) { Typeface.DEFAULT_BOLD }
+        return builtIns.getOrElse(index.coerceIn(0, 4)) {
+            Typeface.DEFAULT_BOLD
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -417,6 +435,41 @@ class MainActivity : ComponentActivity() {
             )
         )
 
+        val secondHint = TextView(this).apply {
+            text = "ข้อความชุดที่ 2 (สุ่มแยกจากข้อความชุดแรก)"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        content.addView(secondHint)
+
+        val secondEditor = EditText(this).apply {
+            setText(secondTextLines.joinToString("\n"))
+            hint = "ตัวอย่าง\nโปรวันนี้เท่านั้น ✨\nกดตะกร้าเลย 🛒"
+            setTextSize(17f)
+            setTextColor(Color.DKGRAY)
+            setHintTextColor(Color.GRAY)
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 5
+            maxLines = 12
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(16).toFloat()
+            }
+        }
+        content.addView(
+            secondEditor,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(160)
+            ).apply { topMargin = dp(8) }
+        )
+
         val previewButton = makeButton("ดูตัวอย่างและจัดตำแหน่ง")
         previewButton.setOnClickListener {
             val lines = editor.text.toString()
@@ -425,6 +478,11 @@ class MainActivity : ComponentActivity() {
                 .filter { it.isNotEmpty() }
             textLines.clear()
             textLines.addAll(lines)
+            secondTextLines.clear()
+            secondTextLines.addAll(
+                secondEditor.text.toString().lines()
+                    .map { it.trim() }.filter { it.isNotEmpty() }
+            )
             showTextPreview(scroll)
         }
         content.addView(
@@ -444,8 +502,13 @@ class MainActivity : ComponentActivity() {
 
             textLines.clear()
             textLines.addAll(lines)
+            secondTextLines.clear()
+            secondTextLines.addAll(
+                secondEditor.text.toString().lines()
+                    .map { it.trim() }.filter { it.isNotEmpty() }
+            )
             setContentView(homeView)
-            showMessage("บันทึกข้อความแล้ว ${textLines.size} ชุด")
+            showMessage("บันทึกข้อความแล้ว ${textLines.size} + ${secondTextLines.size} ชุด")
         }
         content.addView(
             saveButton,
@@ -474,32 +537,58 @@ class MainActivity : ComponentActivity() {
 
     private inner class TextOverlayPreviewView(
         context: android.content.Context,
-        private val previewText: String
+        private val previewText: String,
+        private val secondPreviewText: String
     ) : View(context) {
         var fillColor: Int = Color.WHITE
         var strokeColor: Int = Color.BLACK
 
+        var secondFillColor: Int = Color.WHITE
+        var secondStrokeColor: Int = Color.BLACK
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-
-            val cx = textCenterX.coerceIn(0.02f, 0.98f) * width
-            val cy = textCenterY.coerceIn(0.02f, 0.98f) * height
             val ratio = width / 1080f
-            val save = canvas.save()
-            canvas.rotate(textRotation, cx, cy)
 
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                typeface = selectedTextTypeface()
-                textSize = 76f * textScale.coerceIn(0.3f, 3f) * ratio
-                textAlign = Paint.Align.CENTER
-                strokeWidth = textStrokeWidth.coerceIn(2f, 40f) * ratio
-                strokeJoin = Paint.Join.ROUND
+            fun drawOne(
+                text: String,
+                cxValue: Float,
+                cyValue: Float,
+                scale: Float,
+                rotation: Float,
+                stroke: Float,
+                fontIndex: Int,
+                fontFile: String?,
+                fill: Int,
+                outline: Int
+            ) {
+                if (text.isBlank()) return
+                val cx = cxValue.coerceIn(0.02f, 0.98f) * width
+                val cy = cyValue.coerceIn(0.02f, 0.98f) * height
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = selectedTextTypeface(fontIndex, fontFile)
+                    textSize = 76f * scale.coerceIn(0.3f, 3f) * ratio
+                    textAlign = Paint.Align.CENTER
+                    strokeWidth = stroke.coerceIn(2f, 40f) * ratio
+                    strokeJoin = Paint.Join.ROUND
+                }
+                val save = canvas.save()
+                canvas.rotate(rotation, cx, cy)
+                OverlayTextRenderer.draw(canvas, text, cx, cy, paint, fill, outline)
+                canvas.restoreToCount(save)
             }
 
-            OverlayTextRenderer.draw(
-                canvas, previewText, cx, cy, paint, fillColor, strokeColor
+            drawOne(
+                previewText, textCenterX, textCenterY, textScale,
+                textRotation, textStrokeWidth, textFontIndex,
+                textFontFileName, fillColor, strokeColor
             )
-            canvas.restoreToCount(save)
+            drawOne(
+                secondPreviewText, secondTextCenterX, secondTextCenterY,
+                secondTextScale, secondTextRotation, secondTextStrokeWidth,
+                secondTextFontIndex, secondTextFontFileName,
+                secondFillColor, secondStrokeColor
+            )
         }
     }
 
@@ -559,10 +648,13 @@ class MainActivity : ComponentActivity() {
         )
 
         val sampleText = textLines.firstOrNull() ?: "ตัวอย่างข้อความ"
-        val overlay = TextOverlayPreviewView(this, sampleText)
+        val sampleSecondText = secondTextLines.firstOrNull() ?: "ข้อความชุดที่ 2"
+        val overlay = TextOverlayPreviewView(this, sampleText, sampleSecondText)
         assignments.firstOrNull()?.let {
             overlay.fillColor = it.textFillColor
             overlay.strokeColor = it.textStrokeColor
+            overlay.secondFillColor = it.secondTextFillColor
+            overlay.secondStrokeColor = it.secondTextStrokeColor
         }
         previewFrame.addView(
             overlay,
@@ -589,6 +681,16 @@ class MainActivity : ComponentActivity() {
         var startAngle = 0f
         var startScale = textScale
         var startRotation = textRotation
+        var startStroke = textStrokeWidth
+        var startFontIndex = textFontIndex
+        var startFontFileName = textFontFileName
+
+
+        val strokeBar = SeekBar(this)
+        val fontSpinner = Spinner(this)
+
+        val selectTextButton = makeButton("กำลังย้าย: ข้อความ 1 • แตะเพื่อเลือกข้อความ 2")
+        root.addView(selectTextButton)
 
         fun distance(event: MotionEvent): Float {
             val dx = event.getX(0) - event.getX(1)
@@ -616,22 +718,36 @@ class MainActivity : ComponentActivity() {
                     if (event.pointerCount >= 2) {
                         startDistance = distance(event).coerceAtLeast(1f)
                         startAngle = angle(event)
-                        startScale = textScale
-                        startRotation = textRotation
+                        startScale = if (activePreviewText == 0) textScale else secondTextScale
+                        startRotation = if (activePreviewText == 0) textRotation else secondTextRotation
                     }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (event.pointerCount >= 2) {
                         val currentDistance = distance(event)
-                        textScale = (startScale * currentDistance / startDistance.coerceAtLeast(1f))
+                        val newScale = (startScale * currentDistance / startDistance.coerceAtLeast(1f))
                             .coerceIn(0.3f, 3f)
-                        textRotation = startRotation + angle(event) - startAngle
+                        val newRotation = startRotation + angle(event) - startAngle
+                        if (activePreviewText == 0) {
+                            textScale = newScale
+                            textRotation = newRotation
+                        } else {
+                            secondTextScale = newScale
+                            secondTextRotation = newRotation
+                        }
                     } else {
-                        textCenterX = (textCenterX + (event.x - lastX) / overlay.width)
-                            .coerceIn(0.02f, 0.98f)
-                        textCenterY = (textCenterY + (event.y - lastY) / overlay.height)
-                            .coerceIn(0.02f, 0.98f)
+                        if (activePreviewText == 0) {
+                            textCenterX = (textCenterX + (event.x - lastX) / overlay.width)
+                                .coerceIn(0.02f, 0.98f)
+                            textCenterY = (textCenterY + (event.y - lastY) / overlay.height)
+                                .coerceIn(0.02f, 0.98f)
+                        } else {
+                            secondTextCenterX = (secondTextCenterX + (event.x - lastX) / overlay.width)
+                                .coerceIn(0.02f, 0.98f)
+                            secondTextCenterY = (secondTextCenterY + (event.y - lastY) / overlay.height)
+                                .coerceIn(0.02f, 0.98f)
+                        }
                         lastX = event.x
                         lastY = event.y
                     }
@@ -641,8 +757,8 @@ class MainActivity : ComponentActivity() {
                 MotionEvent.ACTION_POINTER_UP -> {
                     lastX = event.getX(0)
                     lastY = event.getY(0)
-                    startScale = textScale
-                    startRotation = textRotation
+                    startScale = if (activePreviewText == 0) textScale else secondTextScale
+                    startRotation = if (activePreviewText == 0) textRotation else secondTextRotation
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
@@ -651,7 +767,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val instruction = TextView(this).apply {
-            text = "ลาก 1 นิ้วเพื่อย้ายข้อความ • ใช้ 2 นิ้วเพื่อย่อ–ขยายและหมุน"
+            text = "เลือกข้อความ 1/2 แล้วลากแยกตำแหน่ง • ใช้ 2 นิ้วปรับขนาดและหมุนข้อความที่เลือก"
             textSize = 13f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -670,20 +786,22 @@ class MainActivity : ComponentActivity() {
         root.addView(lockScrollButton)
 
         val strokeLabel = TextView(this).apply {
-            text = "ความหนาเส้นขอบ: ${textStrokeWidth.toInt()}"
+            text = "ความหนาเส้นขอบ: ${(if (activePreviewText == 0) textStrokeWidth else secondTextStrokeWidth).toInt()}"
             textSize = 14f
             setTextColor(Color.WHITE)
         }
         root.addView(strokeLabel)
 
-        val strokeBar = SeekBar(this).apply {
+        strokeBar.apply {
             max = 38
-            progress = (textStrokeWidth.toInt() - 2).coerceIn(0, 38)
+            progress = ((if (activePreviewText == 0) textStrokeWidth else secondTextStrokeWidth).toInt() - 2).coerceIn(0, 38)
         }
         strokeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                textStrokeWidth = (progress + 2).toFloat()
-                strokeLabel.text = "ความหนาเส้นขอบ: ${textStrokeWidth.toInt()}"
+                val value = (progress + 2).toFloat()
+                if (activePreviewText == 0) textStrokeWidth = value
+                else secondTextStrokeWidth = value
+                strokeLabel.text = "ความหนาเส้นขอบ: ${value.toInt()}"
                 overlay.invalidate()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -698,7 +816,7 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(fontLabel)
 
-        val fontSpinner = Spinner(this)
+
         val builtInNames = listOf("หนา", "Sans", "Serif", "Monospace", "มนกลม")
         val customFonts = importedFontFiles()
         val fontNames = builtInNames + customFonts.map { "นำเข้า: ${it.nameWithoutExtension}" }
@@ -707,20 +825,25 @@ class MainActivity : ComponentActivity() {
             android.R.layout.simple_spinner_dropdown_item,
             fontNames
         )
-        val savedFontPosition = textFontFileName?.let { name ->
-            customFonts.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.plus(5)
-        } ?: textFontIndex.coerceIn(0, 4)
+        fun currentFontPosition(): Int {
+            val selectedFile = if (activePreviewText == 0) textFontFileName else secondTextFontFileName
+            val selectedIndex = if (activePreviewText == 0) textFontIndex else secondTextFontIndex
+            return selectedFile?.let { name ->
+                customFonts.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.plus(5)
+            } ?: selectedIndex.coerceIn(0, 4)
+        }
+        val savedFontPosition = currentFontPosition()
         fontSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (position < 5) {
-                    textFontIndex = position
-                    textFontFileName = null
-                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
-                        .edit().remove("selected_font").apply()
+                val chosenFile = if (position < 5) null else customFonts.getOrNull(position - 5)?.name
+                if (activePreviewText == 0) {
+                    textFontIndex = position.coerceAtMost(4)
+                    textFontFileName = chosenFile
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE).edit()
+                        .putString("selected_font", chosenFile).apply()
                 } else {
-                    textFontFileName = customFonts.getOrNull(position - 5)?.name
-                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
-                        .edit().putString("selected_font", textFontFileName).apply()
+                    secondTextFontIndex = position.coerceAtMost(4)
+                    secondTextFontFileName = chosenFile
                 }
                 overlay.invalidate()
             }
@@ -728,6 +851,20 @@ class MainActivity : ComponentActivity() {
         }
         fontSpinner.setSelection(savedFontPosition.coerceIn(0, fontNames.lastIndex))
         root.addView(fontSpinner)
+
+        selectTextButton.setOnClickListener {
+            activePreviewText = 1 - activePreviewText
+            selectTextButton.text = if (activePreviewText == 0) {
+                "กำลังย้าย: ข้อความ 1 • แตะเพื่อเลือกข้อความ 2"
+            } else {
+                "กำลังย้าย: ข้อความ 2 • แตะเพื่อเลือกข้อความ 1"
+            }
+            strokeBar.progress = ((if (activePreviewText == 0) textStrokeWidth else secondTextStrokeWidth).toInt() - 2).coerceIn(0, 38)
+            strokeLabel.text = "ความหนาเส้นขอบ: ${(if (activePreviewText == 0) textStrokeWidth else secondTextStrokeWidth).toInt()}"
+            fontSpinner.setSelection(currentFontPosition().coerceIn(0, fontNames.lastIndex))
+            overlay.invalidate()
+        }
+
 
         val randomFontButton = makeButton("🎲 สุ่มฟอนต์")
         randomFontButton.setOnClickListener {
@@ -745,16 +882,24 @@ class MainActivity : ComponentActivity() {
 
         val deleteFontButton = makeButton("ลบฟอนต์ที่เลือก")
         deleteFontButton.setOnClickListener {
-            val selected = textFontFileName
+            val selected = if (activePreviewText == 0) textFontFileName else secondTextFontFileName
             if (selected == null) {
                 showMessage("เลือกฟอนต์ที่นำเข้าก่อนจึงจะลบได้")
             } else {
-                val file = File(File(filesDir, "fonts"), selected)
-                if (file.exists()) file.delete()
-                textFontFileName = null
-                textFontIndex = 0
-                getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
-                    .edit().remove("selected_font").apply()
+                val otherSelected = if (activePreviewText == 0) secondTextFontFileName else textFontFileName
+                if (selected != otherSelected) {
+                    val file = File(File(filesDir, "fonts"), selected)
+                    if (file.exists()) file.delete()
+                }
+                if (activePreviewText == 0) {
+                    textFontFileName = null
+                    textFontIndex = 0
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+                        .edit().remove("selected_font").apply()
+                } else {
+                    secondTextFontFileName = null
+                    secondTextFontIndex = 0
+                }
                 showTextPreview(returnView)
                 showMessage("ลบฟอนต์ที่เลือกแล้ว")
             }
@@ -763,23 +908,59 @@ class MainActivity : ComponentActivity() {
 
         val randomColorButton = makeButton("🎨 สุ่มสีข้อความและสีขอบ")
         randomColorButton.setOnClickListener {
-            val previewPair = VideoBatchProcessor.randomTextColors()
             if (assignments.isNotEmpty()) {
                 assignments = assignments.map { clip ->
-                    val pair = VideoBatchProcessor.randomTextColors()
-                    clip.copy(textFillColor = pair.first, textStrokeColor = pair.second)
+                    val first = VideoBatchProcessor.randomTextColors()
+                    val second = VideoBatchProcessor.randomTextColors()
+                    clip.copy(
+                        textFillColor = first.first,
+                        textStrokeColor = first.second,
+                        secondTextFillColor = second.first,
+                        secondTextStrokeColor = second.second
+                    )
                 }
+                assignments.firstOrNull()?.let { firstClip ->
+                    overlay.fillColor = firstClip.textFillColor
+                    overlay.strokeColor = firstClip.textStrokeColor
+                    overlay.secondFillColor = firstClip.secondTextFillColor
+                    overlay.secondStrokeColor = firstClip.secondTextStrokeColor
+                }
+            } else {
+                val first = VideoBatchProcessor.randomTextColors()
+                val second = VideoBatchProcessor.randomTextColors()
+                overlay.fillColor = first.first
+                overlay.strokeColor = first.second
+                overlay.secondFillColor = second.first
+                overlay.secondStrokeColor = second.second
             }
-            overlay.fillColor = if (assignments.isNotEmpty()) assignments.first().textFillColor else previewPair.first
-            overlay.strokeColor = if (assignments.isNotEmpty()) assignments.first().textStrokeColor else previewPair.second
             overlay.invalidate()
         }
         root.addView(randomColorButton)
 
         val saveButton = makeButton("บันทึกตำแหน่งและรูปแบบ")
         saveButton.setOnClickListener {
+            if (assignments.isNotEmpty()) {
+                assignments = assignments.map { clip ->
+                    clip.copy(
+                        textCenterX = textCenterX,
+                        textCenterY = textCenterY,
+                        textScale = textScale,
+                        textRotation = textRotation,
+                        textStrokeWidth = textStrokeWidth,
+                        textFontIndex = textFontIndex,
+                        textFontFileName = textFontFileName,
+                        secondTextCenterX = secondTextCenterX,
+                        secondTextCenterY = secondTextCenterY,
+                        secondTextScale = secondTextScale,
+                        secondTextRotation = secondTextRotation,
+                        secondTextStrokeWidth = secondTextStrokeWidth,
+                        secondTextFontIndex = secondTextFontIndex,
+                        secondTextFontFileName = secondTextFontFileName
+                    )
+                }
+            }
             setContentView(returnView)
-            showMessage("บันทึกตำแหน่ง ขนาด มุมหมุน และฟอนต์แล้ว")
+            showMessage("บันทึกตำแหน่ง ขนาด มุมหมุน และฟอนต์ของข้อความทั้งสองชุดแล้ว")
         }
         root.addView(
             saveButton,
@@ -915,16 +1096,23 @@ private fun checkReady() {
         }
         try {
             assignments = VideoBatchProcessor.createAssignments(
-                videos, audios, pngs, products, textLines
+                videos, audios, pngs, products, textLines, secondTextLines
             ).map { clip ->
                 clip.copy(
                     textCenterX = textCenterX,
                     textCenterY = textCenterY,
+                    secondTextCenterX = secondTextCenterX,
+                    secondTextCenterY = secondTextCenterY,
                     textScale = textScale,
                     textRotation = textRotation,
                     textStrokeWidth = textStrokeWidth,
                     textFontIndex = textFontIndex,
-                    textFontFileName = textFontFileName
+                    textFontFileName = textFontFileName,
+                    secondTextScale = secondTextScale,
+                    secondTextRotation = secondTextRotation,
+                    secondTextStrokeWidth = secondTextStrokeWidth,
+                    secondTextFontIndex = secondTextFontIndex,
+                    secondTextFontFileName = secondTextFontFileName
                 )
             }
             refreshReviewScreen()
