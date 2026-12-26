@@ -319,7 +319,7 @@ private var sharedOutlineColor = Color.BLACK
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?)
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedTextDrafts()
         getSharedPreferences("charlotte_glossy_3d", MODE_PRIVATE).let { prefs ->
