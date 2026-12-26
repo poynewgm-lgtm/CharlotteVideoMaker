@@ -35,19 +35,27 @@ object VideoBatchProcessor {
         val glossyShadow: Float = 0.45f
     )
 
-    private val textColorPalette = listOf(
-        android.graphics.Color.rgb(246, 175, 203), // Pastel pink
-        android.graphics.Color.rgb(255, 196, 155), // Peach
-        android.graphics.Color.rgb(255, 240, 168), // Lemon
-        android.graphics.Color.rgb(174, 232, 197), // Mint
-        android.graphics.Color.rgb(169, 217, 245), // Baby blue
-        android.graphics.Color.rgb(185, 181, 236), // Lavender blue
-        android.graphics.Color.rgb(215, 181, 237)  // Lilac
-    )
+    // 13 hue families × 8 shades = 104 pastel colors
+    private val textColorPalette: List<Int> = listOf(
+        0f, 20f, 35f, 48f, 65f, 100f, 135f,
+        165f, 190f, 215f, 260f, 300f, 330f
+    ).flatMap { hue ->
+        listOf(
+            floatArrayOf(hue, 0.34f, 0.94f),
+            floatArrayOf(hue, 0.38f, 0.97f),
+            floatArrayOf(hue, 0.42f, 0.91f),
+            floatArrayOf(hue, 0.46f, 0.96f),
+            floatArrayOf(hue, 0.50f, 0.89f),
+            floatArrayOf(hue, 0.36f, 0.90f),
+            floatArrayOf(hue, 0.44f, 0.98f),
+            floatArrayOf(hue, 0.48f, 0.93f)
+        ).map { hsv -> android.graphics.Color.HSVToColor(hsv) }
+    }
 
     fun randomTextColors(
         usedPairs: MutableSet<String>,
-        forbiddenColors: Set<Int> = emptySet()
+        forbiddenColors: Set<Int> = emptySet(),
+        outlineColor: Int = android.graphics.Color.BLACK
     ): Pair<Int, Int> {
         val available = textColorPalette.filter { it !in forbiddenColors }
         val pool = available.ifEmpty { textColorPalette }
@@ -56,9 +64,8 @@ object VideoBatchProcessor {
         }.toSet()
         val fresh = pool.filterNot { it in usedFills }
         val fill = (fresh.ifEmpty { pool }).random()
-        val stroke = android.graphics.Color.BLACK
-        usedPairs.add("$fill:$stroke")
-        return fill to stroke
+        usedPairs.add("$fill:$outlineColor")
+        return fill to outlineColor
     }
 
     fun randomTextColors(): Pair<Int, Int> {

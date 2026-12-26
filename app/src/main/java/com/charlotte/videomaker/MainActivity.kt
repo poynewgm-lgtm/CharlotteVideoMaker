@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     private var secondTextFontFileName: String? = null
     private var secondTextFillColor = Color.WHITE
     private var secondTextStrokeColor = Color.BLACK
+private var sharedOutlineColor = Color.BLACK
     private var activePreviewText = 0
     private var textCenterX = 0.5f
     private var textCenterY = 0.72f
@@ -206,6 +207,8 @@ class MainActivity : ComponentActivity() {
                     } else {
                         secondTextFontFileName = file.name
                         secondTextFontIndex = 0
+                        getSharedPreferences("charlotte_fonts", MODE_PRIVATE).edit()
+                            .putString("selected_second_font", file.name).apply()
                     }
                     showTextPreview(previewReturnView ?: homeView)
                     Toast.makeText(this, "นำเข้าฟอนต์ ${file.nameWithoutExtension} แล้ว", Toast.LENGTH_LONG).show()
@@ -279,7 +282,44 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    private fun saveTextStyleSettings() {
+        getSharedPreferences("charlotte_text_style", MODE_PRIVATE).edit()
+            .putFloat("text_x", textCenterX)
+            .putFloat("text_y", textCenterY)
+            .putFloat("text_scale", textScale)
+            .putFloat("text_rotation", textRotation)
+            .putFloat("text_stroke", textStrokeWidth)
+            .putInt("text_font_index", textFontIndex)
+            .putFloat("second_x", secondTextCenterX)
+            .putFloat("second_y", secondTextCenterY)
+            .putFloat("second_scale", secondTextScale)
+            .putFloat("second_rotation", secondTextRotation)
+            .putFloat("second_stroke", secondTextStrokeWidth)
+            .putInt("second_font_index", secondTextFontIndex)
+            .putInt("shared_outline_color", sharedOutlineColor)
+            .apply()
+    }
+
+    private fun loadTextStyleSettings() {
+        getSharedPreferences("charlotte_text_style", MODE_PRIVATE).let { prefs ->
+            textCenterX = prefs.getFloat("text_x", textCenterX).coerceIn(0.02f, 0.98f)
+            textCenterY = prefs.getFloat("text_y", textCenterY).coerceIn(0.02f, 0.98f)
+            textScale = prefs.getFloat("text_scale", textScale).coerceIn(0.3f, 3f)
+            textRotation = prefs.getFloat("text_rotation", textRotation)
+            textStrokeWidth = prefs.getFloat("text_stroke", textStrokeWidth).coerceIn(2f, 40f)
+            textFontIndex = prefs.getInt("text_font_index", textFontIndex).coerceIn(0, 4)
+            secondTextCenterX = prefs.getFloat("second_x", secondTextCenterX).coerceIn(0.02f, 0.98f)
+            secondTextCenterY = prefs.getFloat("second_y", secondTextCenterY).coerceIn(0.02f, 0.98f)
+            secondTextScale = prefs.getFloat("second_scale", secondTextScale).coerceIn(0.3f, 3f)
+            secondTextRotation = prefs.getFloat("second_rotation", secondTextRotation)
+            secondTextStrokeWidth = prefs.getFloat("second_stroke", secondTextStrokeWidth).coerceIn(2f, 40f)
+            secondTextFontIndex = prefs.getInt("second_font_index", secondTextFontIndex).coerceIn(0, 4)
+            sharedOutlineColor = prefs.getInt("shared_outline_color", Color.BLACK)
+                .let { if (it == Color.WHITE) Color.WHITE else Color.BLACK }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?)
         super.onCreate(savedInstanceState)
         loadSavedTextDrafts()
         getSharedPreferences("charlotte_glossy_3d", MODE_PRIVATE).let { prefs ->
@@ -294,6 +334,11 @@ class MainActivity : ComponentActivity() {
             importedFontFiles().none { it.name == textFontFileName }) {
             textFontFileName = null
         }
+
+        secondTextFontFileName = getSharedPreferences("charlotte_fonts", MODE_PRIVATE)
+            .getString("selected_second_font", null)
+            ?.takeIf { name -> importedFontFiles().any { it.name == name } }
+        loadTextStyleSettings()
 
         val scroll = ScrollView(this)
         scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(35, 15, 75), Color.rgb(130, 45, 145), Color.rgb(20, 80, 125), Color.rgb(85, 35, 115)))
@@ -735,8 +780,11 @@ class MainActivity : ComponentActivity() {
             overlay.fillColor = it.textFillColor
             overlay.strokeColor = it.textStrokeColor
             overlay.secondFillColor = it.secondTextFillColor
-            overlay.secondStrokeColor = it.secondTextStrokeColor
+            overlay.secondStrokeColor = sharedOutlineColor
+            overlay.strokeColor = sharedOutlineColor
         }
+        overlay.strokeColor = sharedOutlineColor
+        overlay.secondStrokeColor = sharedOutlineColor
         previewFrame.addView(
             overlay,
             FrameLayout.LayoutParams(
@@ -842,7 +890,10 @@ class MainActivity : ComponentActivity() {
                     startRotation = if (activePreviewText == 0) textRotation else secondTextRotation
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    saveTextStyleSettings()
+                    true
+                }
                 else -> true
             }
         }
@@ -941,6 +992,7 @@ class MainActivity : ComponentActivity() {
                 if (activePreviewText == 0) textStrokeWidth = value
                 else secondTextStrokeWidth = value
                 strokeLabel.text = "ความหนาเส้นขอบ: ${value.toInt()}"
+                saveTextStyleSettings()
                 overlay.invalidate()
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -983,7 +1035,10 @@ class MainActivity : ComponentActivity() {
                 } else {
                     secondTextFontIndex = position.coerceAtMost(4)
                     secondTextFontFileName = chosenFile
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE).edit()
+                        .putString("selected_second_font", chosenFile).apply()
                 }
+                saveTextStyleSettings()
                 overlay.invalidate()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -1038,6 +1093,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     secondTextFontFileName = null
                     secondTextFontIndex = 0
+                    getSharedPreferences("charlotte_fonts", MODE_PRIVATE).edit()
+                        .remove("selected_second_font").apply()
                 }
                 showTextPreview(returnView)
                 showMessage("ลบฟอนต์ที่เลือกแล้ว")
@@ -1045,7 +1102,40 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(deleteFontButton)
 
-        val randomColorButton = makeButton("🎨 สุ่มสีพาสเทล 7 สี • ขอบดำ")
+        val outlineLabel = TextView(this)
+        outlineLabel.text = "สีขอบข้อความทั้งสองชุด"
+        outlineLabel.setTextColor(Color.WHITE)
+        outlineLabel.textSize = 15f
+        root.addView(outlineLabel)
+
+        val outlineSpinner = Spinner(this)
+        outlineSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("ขอบสีดำ", "ขอบสีขาว")
+        )
+        outlineSpinner.setSelection(if (sharedOutlineColor == Color.WHITE) 1 else 0)
+        outlineSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                sharedOutlineColor = if (position == 1) Color.WHITE else Color.BLACK
+                overlay.strokeColor = sharedOutlineColor
+                overlay.secondStrokeColor = sharedOutlineColor
+                if (assignments.isNotEmpty()) {
+                    assignments = assignments.map { clip ->
+                        clip.copy(
+                            textStrokeColor = sharedOutlineColor,
+                            secondTextStrokeColor = sharedOutlineColor
+                        )
+                    }
+                }
+                saveTextStyleSettings()
+                overlay.invalidate()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        root.addView(outlineSpinner)
+
+        val randomColorButton = makeButton("🎨 สุ่มสีพาสเทล")
         randomColorButton.setOnClickListener {
             val usedPairs = mutableSetOf<String>()
             fun nextColors(forbidden: Set<Int> = emptySet()) =
@@ -1057,25 +1147,26 @@ class MainActivity : ComponentActivity() {
                     val second = nextColors(setOf(first.first))
                     clip.copy(
                         textFillColor = first.first,
-                        textStrokeColor = Color.BLACK,
+                        textStrokeColor = sharedOutlineColor,
                         secondTextFillColor = second.first,
-                        secondTextStrokeColor = Color.BLACK
+                        secondTextStrokeColor = sharedOutlineColor
                     )
                 }
                 assignments.firstOrNull()?.let { firstClip ->
                     overlay.fillColor = firstClip.textFillColor
-                    overlay.strokeColor = Color.BLACK
+                    overlay.strokeColor = sharedOutlineColor
                     overlay.secondFillColor = firstClip.secondTextFillColor
-                    overlay.secondStrokeColor = Color.BLACK
+                    overlay.secondStrokeColor = sharedOutlineColor
                 }
             } else {
                 val first = nextColors()
                 val second = nextColors(setOf(first.first))
                 overlay.fillColor = first.first
-                overlay.strokeColor = Color.BLACK
+                overlay.strokeColor = sharedOutlineColor
                 overlay.secondFillColor = second.first
-                overlay.secondStrokeColor = Color.BLACK
+                overlay.secondStrokeColor = sharedOutlineColor
             }
+            saveTextStyleSettings()
             overlay.invalidate()
         }
         root.addView(randomColorButton)
@@ -1106,6 +1197,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            saveTextStyleSettings()
             setContentView(returnView)
             showMessage("บันทึกตำแหน่ง ขนาด มุมหมุน และฟอนต์ของข้อความทั้งสองชุดแล้ว")
         }
@@ -1260,6 +1352,8 @@ private fun checkReady() {
                     secondTextStrokeWidth = secondTextStrokeWidth,
                     secondTextFontIndex = secondTextFontIndex,
                     secondTextFontFileName = secondTextFontFileName,
+                    textStrokeColor = sharedOutlineColor,
+                    secondTextStrokeColor = sharedOutlineColor,
                     glossyDepth = glossyDepth,
                     glossyShine = glossyShine,
                     glossyHighlight = glossyHighlight,
